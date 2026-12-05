@@ -8,7 +8,12 @@
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, Request, State};
-use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE, STRICT_TRANSPORT_SECURITY};
+use std::path::PathBuf;
+
+use axum::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, SET_COOKIE,
+    STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -19,6 +24,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
+use tower::ServiceBuilder;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use crate::auth::{Auth, AuthError, Device, User};
@@ -36,13 +44,27 @@ pub struct App {
     pub auth: Auth,
     /// Clients use HTTPS: `Secure` cookies and HSTS.
     pub https: bool,
+    /// Directory with the built web UI, served at `/`.
+    pub web_dir: Option<PathBuf>,
 }
 
 impl App {
     #[must_use]
     pub fn new(log: Log, https: bool) -> Self {
         let auth = Auth::new(log.pool().clone());
-        Self { log, auth, https }
+        Self {
+            log,
+            auth,
+            https,
+            web_dir: None,
+        }
+    }
+
+    /// Serves the web UI from `dir`.
+    #[must_use]
+    pub fn with_web_dir(mut self, dir: PathBuf) -> Self {
+        self.web_dir = Some(dir);
+        self
     }
 }
 
@@ -68,19 +90,66 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/ws", get(ws))
         .route_layer(middleware::from_fn_with_state(app.clone(), require_auth));
     let https = app.https;
-    Router::new()
+    let web_dir = app.web_dir.clone();
+    let api = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/v1/login", post(login))
         .merge(protected)
+        .route(
+            "/api/{*rest}",
+            axum::routing::any(|| async { error(StatusCode::NOT_FOUND, "not found") }),
+        )
         .with_state(app)
-        .layer(middleware::map_response(
-            move |mut res: Response| async move {
-                if https {
-                    res.headers_mut().insert(STRICT_TRANSPORT_SECURITY, HSTS);
-                }
-                res
-            },
-        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ));
+    let router = match web_dir {
+        Some(dir) => {
+            let index = ServeFile::new(dir.join("index.html"));
+            api.fallback_service(
+                ServiceBuilder::new()
+                    .layer(SetResponseHeaderLayer::overriding(
+                        CACHE_CONTROL,
+                        HeaderValue::from_static("no-cache"),
+                    ))
+                    .service(ServeDir::new(dir).fallback(index)),
+            )
+        }
+        None => api,
+    };
+    router.layer(middleware::map_response(move |res| async move {
+        harden(res, https)
+    }))
+}
+
+/// Restricts what a browser may do with our responses. The web UI loads
+/// nothing from other origins and needs no inline script or style.
+const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
+    style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; \
+    manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+fn harden(mut res: Response, https: bool) -> Response {
+    let h = res.headers_mut();
+    h.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
+    h.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        "cross-origin-opener-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    h.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    h.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(self), geolocation=(), microphone=()"),
+    );
+    if https {
+        h.insert(STRICT_TRANSPORT_SECURITY, HSTS);
+    }
+    res
 }
 
 fn error(status: StatusCode, message: &str) -> Response {

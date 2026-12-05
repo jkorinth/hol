@@ -4,20 +4,63 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use futures_util::StreamExt;
-use hol::{Log, LoggedOp, api};
+use hol::{App, Log, LoggedOp, api};
 use hol_core::{EntryId, EntryOp, Envelope, ItemId, ItemOp, ListId, ListOp, Op, OpId};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, Value) {
-    let res = app.clone().oneshot(req).await.unwrap();
+const USER: &str = "alice";
+const PASSWORD: &str = "correct horse battery";
+
+struct TestApp {
+    router: axum::Router,
+    log: Log,
+    token: String,
+}
+
+/// An in-memory server with one user, logged in.
+async fn test_app() -> TestApp {
+    let log = Log::in_memory().await.unwrap();
+    let app = App::new(log.clone(), false);
+    app.auth.add_user(USER, PASSWORD).await.unwrap();
+    let (_, token) = app.auth.login(USER, PASSWORD, "test").await.unwrap();
+    TestApp {
+        router: api::router(app),
+        log,
+        token,
+    }
+}
+
+impl TestApp {
+    async fn call(&self, mut req: Request<Body>) -> (StatusCode, Value) {
+        req.headers_mut().insert(
+            "authorization",
+            format!("Bearer {}", self.token).parse().unwrap(),
+        );
+        send(&self.router, req).await
+    }
+}
+
+async fn send(router: &axum::Router, req: Request<Body>) -> (StatusCode, Value) {
+    let res = router.clone().oneshot(req).await.unwrap();
     let status = res.status();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
+}
+
+fn get(uri: &str) -> Request<Body> {
+    Request::get(uri).body(Body::empty()).unwrap()
+}
+
+fn post_json(uri: &str, body: &Value) -> Request<Body> {
+    Request::post(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
 }
 
 fn post_ops(ops: &[Envelope]) -> Request<Body> {
@@ -33,8 +76,7 @@ fn env(op: impl Into<Op>) -> Envelope {
 
 #[tokio::test]
 async fn submit_replay_and_idempotency() {
-    let log = Log::in_memory().await.unwrap();
-    let app = api::router(log);
+    let app = test_app().await;
 
     let list = ListId::new();
     let item = ItemId::new();
@@ -60,7 +102,7 @@ async fn submit_replay_and_idempotency() {
         env(EntryOp::Check { id: EntryId::new() }), // unknown entry
         env(EntryOp::Check { id: entry }),
     ];
-    let (status, body) = call(&app, post_ops(&batch)).await;
+    let (status, body) = app.call(post_ops(&batch)).await;
     assert_eq!(status, StatusCode::OK);
     let results = body.as_array().unwrap();
     assert_eq!(results.len(), 5);
@@ -69,24 +111,14 @@ async fn submit_replay_and_idempotency() {
     assert_eq!(results[4]["seq"], 4);
 
     // Resubmitting a known op_id is a no-op that returns the original seq.
-    let (_, body) = call(&app, post_ops(&[create])).await;
+    let (_, body) = app.call(post_ops(&[create])).await;
     assert_eq!(body[0]["seq"], 1);
 
-    let (_, body) = call(
-        &app,
-        Request::get("/api/v1/state").body(Body::empty()).unwrap(),
-    )
-    .await;
+    let (_, body) = app.call(get("/api/v1/state")).await;
     assert_eq!(body["seq"], 4);
     assert!(body["state"]["entries"][entry.to_string()]["checked_at"].is_i64());
 
-    let (_, body) = call(
-        &app,
-        Request::get("/api/v1/ops?since=2")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
+    let (_, body) = app.call(get("/api/v1/ops?since=2")).await;
     let ops: Vec<LoggedOp> = serde_json::from_value(body).unwrap();
     assert_eq!(ops.iter().map(|o| o.seq).collect::<Vec<_>>(), vec![3, 4]);
 }
@@ -121,21 +153,34 @@ async fn state_survives_restart() {
 
 #[tokio::test]
 async fn websocket_pushes_accepted_ops() {
-    let log = Log::in_memory().await.unwrap();
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    let app = test_app().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(axum::serve(listener, api::router(log.clone())).into_future());
+    tokio::spawn(axum::serve(listener, app.router.clone()).into_future());
 
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/v1/ws"))
+    let url = format!("ws://{addr}/api/v1/ws");
+    assert!(
+        tokio_tungstenite::connect_async(url.as_str())
+            .await
+            .is_err()
+    );
+
+    let mut req = url.into_client_request().unwrap();
+    req.headers_mut().insert(
+        "authorization",
+        format!("Bearer {}", app.token).parse().unwrap(),
+    );
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let list = ListId::new();
+    app.log
+        .submit(env(ListOp::Create {
+            id: list,
+            name: "Weekly".into(),
+        }))
         .await
         .unwrap();
-    let list = ListId::new();
-    log.submit(env(ListOp::Create {
-        id: list,
-        name: "Weekly".into(),
-    }))
-    .await
-    .unwrap();
 
     let msg = ws.next().await.unwrap().unwrap();
     let op: LoggedOp = serde_json::from_str(msg.to_text().unwrap()).unwrap();
@@ -183,7 +228,7 @@ async fn snapshot_then_replay_tail() {
 
 #[tokio::test]
 async fn undecodable_ops_are_rejected_individually() {
-    let app = api::router(Log::in_memory().await.unwrap());
+    let app = test_app().await;
     let good = env(ListOp::Create {
         id: ListId::new(),
         name: "Weekly".into(),
@@ -194,11 +239,7 @@ async fn undecodable_ops_are_rejected_individually() {
         {"v": 99, "op_id": OpId::new(), "entity": "list"},
         good,
     ]);
-    let req = Request::post("/api/v1/ops")
-        .header("content-type", "application/json")
-        .body(Body::from(batch.to_string()))
-        .unwrap();
-    let (status, body) = call(&app, req).await;
+    let (status, body) = app.call(post_json("/api/v1/ops", &batch)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body[0]["op_id"], op_id.to_string());
     assert!(body[0]["error"].is_string());
@@ -208,11 +249,94 @@ async fn undecodable_ops_are_rejected_individually() {
 
 #[tokio::test]
 async fn invalid_ops_are_rejected() {
-    let app = api::router(Log::in_memory().await.unwrap());
+    let app = test_app().await;
     let op = env(ListOp::Create {
         id: ListId::new(),
         name: "x".repeat(hol_core::validate::MAX_NAME + 1),
     });
-    let (_, body) = call(&app, post_ops(&[op])).await;
+    let (_, body) = app.call(post_ops(&[op])).await;
     assert!(body[0]["error"].as_str().unwrap().contains("at most"));
+}
+
+#[tokio::test]
+async fn requests_without_valid_token_are_rejected() {
+    let app = test_app().await;
+    for uri in ["/api/v1/state", "/api/v1/ops", "/api/v1/me"] {
+        let (status, _) = send(&app.router, get(uri)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+    let req = Request::get("/api/v1/state")
+        .header("authorization", "Bearer hol_forged")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&app.router, req).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(send(&app.router, get("/healthz")).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn login_cookie_and_logout() {
+    let app = test_app().await;
+    let creds =
+        serde_json::json!({"username": USER, "password": "wrong password", "device": "web"});
+    let (status, _) = send(&app.router, post_json("/api/v1/login", &creds)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let creds = serde_json::json!({"username": USER, "password": PASSWORD, "device": "web"});
+    let res = app
+        .router
+        .clone()
+        .oneshot(post_json("/api/v1/login", &creds))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let cookie = res.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
+    let session = cookie.split(';').next().unwrap().to_owned();
+
+    let with_cookie = |req: Request<Body>| {
+        let (mut parts, body) = req.into_parts();
+        parts.headers.insert("cookie", session.parse().unwrap());
+        Request::from_parts(parts, body)
+    };
+    let (status, body) = send(&app.router, with_cookie(get("/api/v1/me"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["name"], USER);
+
+    let logout = Request::post("/api/v1/logout").body(Body::empty()).unwrap();
+    let (status, _) = send(&app.router, with_cookie(logout)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(&app.router, with_cookie(get("/api/v1/me"))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn devices_list_and_revoke() {
+    let app = test_app().await;
+    let (status, body) = app.call(get("/api/v1/devices")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_array().unwrap().len(), 1);
+    assert_eq!(body[0]["current"], true);
+    assert_eq!(body[0]["device"], "test");
+
+    let id = body[0]["id"].as_str().unwrap();
+    let req = Request::delete(format!("/api/v1/devices/{id}"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.call(req).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        app.call(get("/api/v1/me")).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn hsts_only_with_https() {
+    for https in [false, true] {
+        let router = api::router(App::new(Log::in_memory().await.unwrap(), https));
+        let res = router.oneshot(get("/healthz")).await.unwrap();
+        assert_eq!(
+            res.headers().contains_key("strict-transport-security"),
+            https
+        );
+    }
 }

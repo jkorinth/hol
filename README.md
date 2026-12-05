@@ -4,8 +4,7 @@ A self-hosted, shared shopping list. Web and iOS clients, one server, live sync.
 
 ## Status
 
-Early development. Not usable yet. The server has no authentication yet:
-keep it bound to localhost or a VPN.
+Early development. Not usable yet.
 
 ## Layout
 
@@ -20,8 +19,11 @@ keep it bound to localhost or a VPN.
 
 ```sh
 cp .env.example .env   # never commit .env
-cargo run
+cargo run -- user add alice
+cargo run              # serve
 ```
+
+Users are managed with `hol user add|passwd|remove|list`; see `hol --help`.
 
 Checks run on every PR: `cargo fmt --check`, `cargo clippy`, `cargo test`,
 `cargo deny check`, gitleaks. Run them locally with `pre-commit run --all-files`.

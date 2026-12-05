@@ -15,3 +15,4 @@ marked with the record that replaces them.
 | [0003](0003-license-agpl.md)          | AGPL-3.0-or-later                        |
 | [0004](0004-repo-workflow.md)         | Conventional commits, release-please     |
 | [0005](0005-rust-types-as-schema.md)  | Rust types as schema, versioned ops      |
+| [0006](0006-authentication.md)        | Password login, device tokens            |

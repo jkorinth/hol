@@ -89,6 +89,13 @@ async fn submit(State(log): State<Log>, Json(batch): Json<Vec<Value>>) -> Respon
             }
         };
         let op_id = envelope.op_id;
+        if let Err(e) = envelope.op.validate() {
+            results.push(SubmitResult::Rejected {
+                op_id: Some(op_id),
+                error: e.to_string(),
+            });
+            continue;
+        }
         match log.submit(envelope).await {
             Ok(LoggedOp { seq, .. }) => results.push(SubmitResult::Accepted { op_id, seq }),
             Err(SubmitError::Rejected(e)) => {

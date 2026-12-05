@@ -25,8 +25,18 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CategoryOp {
-    Create { id: CategoryId, name: String },
-    Rename { id: CategoryId, name: String },
+    Create {
+        id: CategoryId,
+        name: String,
+    },
+    Rename {
+        id: CategoryId,
+        name: String,
+    },
+    /// Deletes the category. Its items become uncategorized.
+    Delete {
+        id: CategoryId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +67,10 @@ pub enum ItemOp {
         id: ItemId,
         barcode: Option<String>,
     },
+    /// Deletes the item and removes it from all lists.
+    Delete {
+        id: ItemId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,7 +94,8 @@ pub enum ListOp {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EntryOp {
     /// Adds an item to a list. If the item is already on the list, the
-    /// existing entry is reopened and updated instead.
+    /// existing entry is reopened and updated instead, and `id` becomes an
+    /// alias for it (see [`crate::State::entry_aliases`]).
     Add {
         id: EntryId,
         list: ListId,

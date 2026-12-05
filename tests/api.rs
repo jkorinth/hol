@@ -205,3 +205,14 @@ async fn undecodable_ops_are_rejected_individually() {
     assert!(body[1]["error"].as_str().unwrap().contains("version"));
     assert_eq!(body[2]["seq"], 1);
 }
+
+#[tokio::test]
+async fn invalid_ops_are_rejected() {
+    let app = api::router(Log::in_memory().await.unwrap());
+    let op = env(ListOp::Create {
+        id: ListId::new(),
+        name: "x".repeat(hol_core::validate::MAX_NAME + 1),
+    });
+    let (_, body) = call(&app, post_ops(&[op])).await;
+    assert!(body[0]["error"].as_str().unwrap().contains("at most"));
+}

@@ -1,0 +1,31 @@
+# Build output
+/target/
+/dist/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.mobileprovision
+
+# Runtime data (databases, uploaded images)
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Xcode
+xcuserdata/
+DerivedData/

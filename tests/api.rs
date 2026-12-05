@@ -28,10 +28,7 @@ fn post_ops(ops: &[Envelope]) -> Request<Body> {
 }
 
 fn env(op: impl Into<Op>) -> Envelope {
-    Envelope {
-        op_id: OpId::new(),
-        op: op.into(),
-    }
+    Envelope::new(op)
 }
 
 #[tokio::test]
@@ -151,4 +148,60 @@ async fn websocket_pushes_accepted_ops() {
         }
         .into()
     );
+}
+
+#[tokio::test]
+async fn snapshot_then_replay_tail() {
+    let dir = std::env::temp_dir().join(format!("hol-test-{}", OpId::new()));
+    let db = dir.join("hol.db");
+    let list = ListId::new();
+    {
+        let log = Log::open_with(&db, 3).await.unwrap();
+        log.submit(env(ListOp::Create {
+            id: list,
+            name: "n0".into(),
+        }))
+        .await
+        .unwrap();
+        for n in 1..5 {
+            log.submit(env(ListOp::Rename {
+                id: list,
+                name: format!("n{n}"),
+            }))
+            .await
+            .unwrap();
+        }
+    }
+    // Snapshot at seq 3, ops 4 and 5 replayed on top.
+    let log = Log::open_with(&db, 3).await.unwrap();
+    let (seq, state) = log.snapshot().await;
+    assert_eq!(seq, 5);
+    assert_eq!(state.lists[&list].name, "n4");
+    drop(log);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn undecodable_ops_are_rejected_individually() {
+    let app = api::router(Log::in_memory().await.unwrap());
+    let good = env(ListOp::Create {
+        id: ListId::new(),
+        name: "Weekly".into(),
+    });
+    let op_id = OpId::new();
+    let batch = serde_json::json!([
+        {"op_id": op_id, "entity": "list", "type": "explode"},
+        {"v": 99, "op_id": OpId::new(), "entity": "list"},
+        good,
+    ]);
+    let req = Request::post("/api/v1/ops")
+        .header("content-type", "application/json")
+        .body(Body::from(batch.to_string()))
+        .unwrap();
+    let (status, body) = call(&app, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body[0]["op_id"], op_id.to_string());
+    assert!(body[0]["error"].is_string());
+    assert!(body[1]["error"].as_str().unwrap().contains("version"));
+    assert_eq!(body[2]["seq"], 1);
 }

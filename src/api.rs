@@ -11,6 +11,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use hol_core::{Envelope, OpId};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -59,19 +60,40 @@ async fn ops_since(State(log): State<Log>, Query(q): Query<Since>) -> Response {
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum SubmitResult {
-    Accepted { op_id: OpId, seq: i64 },
-    Rejected { op_id: OpId, error: String },
+    Accepted {
+        op_id: OpId,
+        seq: i64,
+    },
+    /// `op_id` is missing if the op could not be decoded at all.
+    Rejected {
+        op_id: Option<OpId>,
+        error: String,
+    },
 }
 
-async fn submit(State(log): State<Log>, Json(batch): Json<Vec<Envelope>>) -> Response {
+async fn submit(State(log): State<Log>, Json(batch): Json<Vec<Value>>) -> Response {
     let mut results = Vec::with_capacity(batch.len());
-    for envelope in batch {
+    for json in batch {
+        let raw_op_id = json
+            .get("op_id")
+            .cloned()
+            .and_then(|v| serde_json::from_value(v).ok());
+        let envelope = match Envelope::decode(json) {
+            Ok(envelope) => envelope,
+            Err(e) => {
+                results.push(SubmitResult::Rejected {
+                    op_id: raw_op_id,
+                    error: e.to_string(),
+                });
+                continue;
+            }
+        };
         let op_id = envelope.op_id;
         match log.submit(envelope).await {
             Ok(LoggedOp { seq, .. }) => results.push(SubmitResult::Accepted { op_id, seq }),
             Err(SubmitError::Rejected(e)) => {
                 results.push(SubmitResult::Rejected {
-                    op_id,
+                    op_id: Some(op_id),
                     error: e.to_string(),
                 });
             }

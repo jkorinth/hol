@@ -135,11 +135,25 @@ impl_from!(
 );
 
 /// An op as sent by a client. `op_id` makes retries idempotent.
+///
+/// Deserializing goes through [`Envelope::decode`], so older op versions are
+/// upgraded transparently. Build new envelopes with [`Envelope::new`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "serde_json::Value")]
 pub struct Envelope {
+    /// Op format version, see [`crate::schema`]. Always current after decoding.
+    pub v: u32,
     pub op_id: OpId,
     #[serde(flatten)]
     pub op: Op,
+}
+
+impl TryFrom<serde_json::Value> for Envelope {
+    type Error = crate::schema::SchemaError;
+
+    fn try_from(json: serde_json::Value) -> Result<Self, Self::Error> {
+        Self::decode(json)
+    }
 }
 
 #[cfg(test)]
@@ -149,14 +163,10 @@ mod tests {
     #[test]
     fn json_shape_round_trips() {
         let id = ItemId::new();
-        let env = Envelope {
-            op_id: OpId::new(),
-            op: ItemOp::SetName {
-                id,
-                name: "Milk".into(),
-            }
-            .into(),
-        };
+        let env = Envelope::new(ItemOp::SetName {
+            id,
+            name: "Milk".into(),
+        });
         let json = serde_json::to_value(&env).unwrap();
         assert_eq!(json["entity"], "item");
         assert_eq!(json["type"], "set_name");

@@ -14,3 +14,4 @@ marked with the record that replaces them.
 | [0002](0002-op-log-sync.md)           | Op log as source of truth, server-ordered |
 | [0003](0003-license-agpl.md)          | AGPL-3.0-or-later                        |
 | [0004](0004-repo-workflow.md)         | Conventional commits, release-please     |
+| [0005](0005-rust-types-as-schema.md)  | Rust types as schema, versioned ops      |

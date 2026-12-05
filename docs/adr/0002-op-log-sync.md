@@ -12,8 +12,8 @@ Status: accepted
 - Every change is a small, field-level `Op`, grouped by entity (e.g.
   `EntryOp::Check`, `ItemOp::SetName`). Clients never send whole objects.
 - The server appends accepted ops to an append-only `ops` table and assigns a
-  monotonic `seq` and a server timestamp. The in-memory `State` is rebuilt by
-  replaying the log on startup.
+  monotonic `seq` and a server timestamp. The in-memory `State` is rebuilt on
+  startup from the latest snapshot plus the ops after it (see 0005).
 - Ops are applied in `seq` order. Concurrent edits of the same field resolve to
   the op the server received last; edits of different fields never conflict.
 - Clients generate IDs (UUIDv7) and an `op_id` per op. Resubmitting an
@@ -30,6 +30,6 @@ Status: accepted
 - A single writer with a total order gives every client the same result
   without CRDT complexity; a household rarely edits the same field at once.
 - Field-level ops keep the remaining conflicts small and predictable.
-- The log is small (thousands of ops per year), so full replay is cheap.
-  Snapshots can be added later without changing the API.
+- The log is small (thousands of ops per year); snapshots keep startup fast
+  as it grows.
 - Server timestamps avoid relying on device clocks for the "done" order.

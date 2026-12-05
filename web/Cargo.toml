@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: The hol authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[package]
+name = "hol-web"
+description = "Web UI for hol"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+console_error_panic_hook = "0.1.7"
+gloo-net = { version = "0.8.0", default-features = false, features = ["http", "json"] }
+hol-core = { path = "../crates/hol-core", version = "0.1.0" }
+js-sys = "0.3.107"
+leptos = { version = "0.8", features = ["csr"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+uuid = { version = "1.29.3", features = ["js"] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = { version = "0.3.107", features = ["WebSocket", "MessageEvent", "CloseEvent", "Event", "Window", "Location", "Navigator", "HtmlInputElement", "KeyboardEvent", "BinaryType", "HtmlSelectElement", "Storage", "Document", "VisibilityState"] }

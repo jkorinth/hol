@@ -12,7 +12,7 @@ rust-version.workspace = true
 publish = false
 
 [workspace]
-members = ["crates/hol-core"]
+members = ["crates/hol-core", "web"]
 
 [workspace.package]
 edition = "2024"
@@ -65,3 +65,11 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Size-optimized release build of the web UI (web/build.sh --release).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

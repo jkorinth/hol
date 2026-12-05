@@ -4,14 +4,15 @@ A self-hosted, shared shopping list. Web and iOS clients, one server, live sync.
 
 ## Status
 
-Early development. Not usable yet.
+Early development. Server and web UI work; the iOS app is next.
 
 ## Layout
 
 | Path               | Purpose                                         |
 | ------------------ | ----------------------------------------------- |
 | `src/`             | Server (`hol` binary)                           |
-| `crates/hol-core/` | Shared domain model, operations, sorting        |
+| `crates/hol-core/` | Shared domain model, ops, client sync, search   |
+| `web/`             | Web UI (Leptos, WebAssembly)                    |
 | `migrations/`      | SQLite schema                                   |
 | `docs/adr/`        | Architecture decision records                   |
 
@@ -24,6 +25,17 @@ cargo run              # serve
 ```
 
 Users are managed with `hol user add|passwd|remove|list`; see `hol --help`.
+
+The web UI needs the `wasm32-unknown-unknown` target and `wasm-bindgen-cli`
+in the version from `Cargo.lock`:
+
+```sh
+cargo install wasm-bindgen-cli --version <version> --locked
+web/build.sh            # or --release; output in web/dist
+HOL_HTTPS=false cargo run   # plain HTTP on localhost, see .env.example
+```
+
+`web/e2e/smoke.py` runs a browser test against a running server.
 
 Checks run on every PR: `cargo fmt --check`, `cargo clippy`, `cargo test`,
 `cargo deny check`, gitleaks. Run them locally with `pre-commit run --all-files`.

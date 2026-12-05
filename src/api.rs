@@ -113,7 +113,7 @@ pub fn router(app: App) -> Router {
                         CACHE_CONTROL,
                         HeaderValue::from_static("no-cache"),
                     ))
-                    .service(ServeDir::new(dir).fallback(index)),
+                    .service(ServeDir::new(dir).precompressed_gzip().fallback(index)),
             )
         }
         None => api,

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: The hol authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Install wasm-bindgen
+description: Installs wasm-bindgen-cli in the version locked in Cargo.lock.
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: |
+        v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print }' Cargo.lock)
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-bindgen@${{ steps.version.outputs.version }}

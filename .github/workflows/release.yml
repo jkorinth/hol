@@ -40,12 +40,15 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag }}
       - run: rustup toolchain install
+      - uses: ./.github/actions/wasm-bindgen
       - run: cargo build --release --locked
+      - run: web/build.sh --release
       - name: Package
         run: |
           name="hol-${{ needs.release-please.outputs.tag }}-${{ matrix.target }}"
-          mkdir "$name"
+          mkdir -p "$name/web"
           cp target/release/hol LICENSE README.md .env.example "$name/"
+          cp -r web/dist "$name/web/"
           tar czf "$name.tar.gz" "$name"
           sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
       - name: Upload

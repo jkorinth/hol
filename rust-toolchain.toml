@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: The hol authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[toolchain]
+channel = "1.97"
+components = ["rustfmt", "clippy"]

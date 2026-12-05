@@ -4,7 +4,8 @@ A self-hosted, shared shopping list. Web and iOS clients, one server, live sync.
 
 ## Status
 
-Early development. Not usable yet.
+Early development. Not usable yet. The server has no authentication yet:
+keep it bound to localhost or a VPN.
 
 ## Layout
 
@@ -12,6 +13,7 @@ Early development. Not usable yet.
 | ------------------ | ----------------------------------------------- |
 | `src/`             | Server (`hol` binary)                           |
 | `crates/hol-core/` | Shared domain model, operations, sorting        |
+| `migrations/`      | SQLite schema                                   |
 | `docs/adr/`        | Architecture decision records                   |
 
 ## Development

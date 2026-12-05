@@ -7,20 +7,21 @@
 //! sent as `Authorization: Bearer <token>` or as the `hol_token` cookie.
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, Request, State};
-use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE};
+use axum::extract::{Path, Query, Request, State};
+use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE, STRICT_TRANSPORT_SECURITY};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use hol_core::{Envelope, OpId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
+use uuid::Uuid;
 
-use crate::auth::{Auth, AuthError, User};
+use crate::auth::{Auth, AuthError, Device, User};
 use crate::log::{Log, LoggedOp, SubmitError};
 
 const MAX_PAGE: i64 = 1000;
@@ -33,19 +34,15 @@ const COOKIE_MAX_AGE: u64 = 400 * 24 * 60 * 60;
 pub struct App {
     pub log: Log,
     pub auth: Auth,
-    /// Mark the session cookie `Secure` (HTTPS only).
-    pub secure_cookies: bool,
+    /// Clients use HTTPS: `Secure` cookies and HSTS.
+    pub https: bool,
 }
 
 impl App {
     #[must_use]
-    pub fn new(log: Log, secure_cookies: bool) -> Self {
+    pub fn new(log: Log, https: bool) -> Self {
         let auth = Auth::new(log.pool().clone());
-        Self {
-            log,
-            auth,
-            secure_cookies,
-        }
+        Self { log, auth, https }
     }
 }
 
@@ -53,19 +50,37 @@ impl App {
 #[derive(Clone)]
 struct Token(String);
 
+/// The device (token) ID of the current request.
+#[derive(Clone, Copy)]
+struct DeviceId(Uuid);
+
+/// One year; tells browsers to use only HTTPS for this host.
+const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
+
 pub fn router(app: App) -> Router {
     let protected = Router::new()
         .route("/api/v1/me", get(me))
         .route("/api/v1/logout", post(logout))
+        .route("/api/v1/devices", get(devices))
+        .route("/api/v1/devices/{id}", delete(revoke_device))
         .route("/api/v1/state", get(state))
         .route("/api/v1/ops", get(ops_since).post(submit))
         .route("/api/v1/ws", get(ws))
         .route_layer(middleware::from_fn_with_state(app.clone(), require_auth));
+    let https = app.https;
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/v1/login", post(login))
         .merge(protected)
         .with_state(app)
+        .layer(middleware::map_response(
+            move |mut res: Response| async move {
+                if https {
+                    res.headers_mut().insert(STRICT_TRANSPORT_SECURITY, HSTS);
+                }
+                res
+            },
+        ))
 }
 
 fn error(status: StatusCode, message: &str) -> Response {
@@ -100,9 +115,10 @@ async fn require_auth(State(app): State<App>, mut req: Request, next: Next) -> R
         return error(StatusCode::UNAUTHORIZED, "unauthorized");
     };
     match app.auth.authenticate(&token).await {
-        Ok(Some(user)) => {
+        Ok(Some((user, device))) => {
             req.extensions_mut().insert(user);
             req.extensions_mut().insert(Token(token));
+            req.extensions_mut().insert(DeviceId(device));
             next.run(req).await
         }
         Ok(None) => error(StatusCode::UNAUTHORIZED, "unauthorized"),
@@ -139,7 +155,7 @@ async fn login(State(app): State<App>, Json(req): Json<LoginRequest>) -> Respons
         .await
     {
         Ok((user, token)) => {
-            let cookie = session_cookie(&token, COOKIE_MAX_AGE, app.secure_cookies);
+            let cookie = session_cookie(&token, COOKIE_MAX_AGE, app.https);
             let mut res = Json(LoginResponse { token, user }).into_response();
             res.headers_mut().insert(SET_COOKIE, cookie);
             res
@@ -161,12 +177,52 @@ async fn logout(State(app): State<App>, Extension(Token(token)): Extension<Token
     }
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut()
-        .insert(SET_COOKIE, session_cookie("", 0, app.secure_cookies));
+        .insert(SET_COOKIE, session_cookie("", 0, app.https));
     res
 }
 
 async fn me(Extension(user): Extension<User>) -> Json<User> {
     Json(user)
+}
+
+#[derive(Serialize)]
+struct DeviceInfo {
+    #[serde(flatten)]
+    device: Device,
+    /// The device making this request.
+    current: bool,
+}
+
+async fn devices(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Extension(DeviceId(current)): Extension<DeviceId>,
+) -> Response {
+    match app.auth.devices(user.id).await {
+        Ok(devices) => Json(
+            devices
+                .into_iter()
+                .map(|device| DeviceInfo {
+                    current: device.id == current,
+                    device,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(e) => internal(&e),
+    }
+}
+
+async fn revoke_device(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Path(id): Path<Uuid>,
+) -> Response {
+    match app.auth.revoke_device(user.id, id).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => error(StatusCode::NOT_FOUND, "device not found"),
+        Err(e) => internal(&e),
+    }
 }
 
 #[derive(Serialize)]

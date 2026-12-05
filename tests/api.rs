@@ -308,3 +308,35 @@ async fn login_cookie_and_logout() {
     let (status, _) = send(&app.router, with_cookie(get("/api/v1/me"))).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn devices_list_and_revoke() {
+    let app = test_app().await;
+    let (status, body) = app.call(get("/api/v1/devices")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_array().unwrap().len(), 1);
+    assert_eq!(body[0]["current"], true);
+    assert_eq!(body[0]["device"], "test");
+
+    let id = body[0]["id"].as_str().unwrap();
+    let req = Request::delete(format!("/api/v1/devices/{id}"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.call(req).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        app.call(get("/api/v1/me")).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn hsts_only_with_https() {
+    for https in [false, true] {
+        let router = api::router(App::new(Log::in_memory().await.unwrap(), https));
+        let res = router.oneshot(get("/healthz")).await.unwrap();
+        assert_eq!(
+            res.headers().contains_key("strict-transport-security"),
+            https
+        );
+    }
+}

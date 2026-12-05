@@ -25,6 +25,9 @@ pub const TOKEN_PREFIX: &str = "hol_";
 pub const MIN_PASSWORD: usize = 10;
 pub const MAX_PASSWORD: usize = 1024;
 
+/// Tokens unused for this long expire.
+pub const TOKEN_IDLE: Duration = Duration::from_hours(90 * 24);
+
 /// Failed logins per user name before it is locked for [`LOCKOUT`].
 const MAX_FAILURES: u32 = 5;
 const LOCKOUT: Duration = Duration::from_mins(15);
@@ -33,6 +36,15 @@ const LOCKOUT: Duration = Duration::from_mins(15);
 pub struct User {
     pub id: Uuid,
     pub name: String,
+}
+
+/// A signed-in device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Device {
+    pub id: Uuid,
+    pub device: String,
+    pub created_at: i64,
+    pub last_used_at: i64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -72,6 +84,15 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// Oldest `last_used_at` (ms) of a token that is still valid.
+fn idle_cutoff() -> i64 {
+    now_ms() - i64::try_from(TOKEN_IDLE.as_millis()).unwrap_or(i64::MAX)
+}
+
+fn parse_id(s: &str) -> Result<Uuid, AuthError> {
+    s.parse().map_err(|_| AuthError::Internal)
 }
 
 fn token_hash(token: &str) -> String {
@@ -196,8 +217,10 @@ impl Auth {
     pub async fn list_users(&self) -> Result<Vec<(String, i64)>, AuthError> {
         Ok(sqlx::query(
             "SELECT u.name, COUNT(t.hash) AS tokens FROM users u \
-             LEFT JOIN tokens t ON t.user_id = u.id GROUP BY u.id ORDER BY u.name",
+             LEFT JOIN tokens t ON t.user_id = u.id AND t.last_used_at >= ? \
+             GROUP BY u.id ORDER BY u.name",
         )
+        .bind(idle_cutoff())
         .fetch_all(&self.pool)
         .await?
         .iter()
@@ -241,14 +264,19 @@ impl Auth {
         };
         self.clear_failures(&key);
 
+        sqlx::query("DELETE FROM tokens WHERE last_used_at < ?")
+            .bind(idle_cutoff())
+            .execute(&self.pool)
+            .await?;
         let token = new_token()?;
         let now = now_ms();
         let device: String = device.trim().chars().take(100).collect();
         sqlx::query(
-            "INSERT INTO tokens (hash, user_id, device, created_at, last_used_at) \
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO tokens (hash, id, user_id, device, created_at, last_used_at) \
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(token_hash(&token))
+        .bind(Uuid::now_v7().to_string())
         .bind(user.id.to_string())
         .bind(if device.is_empty() {
             "unknown"
@@ -262,28 +290,82 @@ impl Auth {
         Ok((user, token))
     }
 
-    /// Resolves a token to its user.
-    pub async fn authenticate(&self, token: &str) -> Result<Option<User>, AuthError> {
+    /// Resolves a token to its user and device ID. Expired tokens are
+    /// rejected; valid ones have their idle timer reset.
+    pub async fn authenticate(&self, token: &str) -> Result<Option<(User, Uuid)>, AuthError> {
         if !token.starts_with(TOKEN_PREFIX) {
             return Ok(None);
         }
         let row = sqlx::query(
-            "UPDATE tokens SET last_used_at = ? WHERE hash = ? \
-             RETURNING (SELECT id FROM users WHERE id = tokens.user_id) AS id, \
+            "UPDATE tokens SET last_used_at = ? WHERE hash = ? AND last_used_at >= ? \
+             RETURNING id AS device_id, \
+                       (SELECT id FROM users WHERE id = tokens.user_id) AS id, \
                        (SELECT name FROM users WHERE id = tokens.user_id) AS name",
         )
         .bind(now_ms())
         .bind(token_hash(token))
+        .bind(idle_cutoff())
         .fetch_optional(&self.pool)
         .await?;
         let Some(row) = row else { return Ok(None) };
-        Ok(Some(User {
-            id: row
-                .get::<String, _>("id")
-                .parse()
-                .map_err(|_| AuthError::Internal)?,
-            name: row.get("name"),
-        }))
+        Ok(Some((
+            User {
+                id: parse_id(&row.get::<String, _>("id"))?,
+                name: row.get("name"),
+            },
+            parse_id(&row.get::<String, _>("device_id"))?,
+        )))
+    }
+
+    async fn user_id(&self, name: &str) -> Result<Uuid, AuthError> {
+        let id: Option<String> = sqlx::query("SELECT id FROM users WHERE name = ?")
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await?
+            .map(|r| r.get("id"));
+        parse_id(&id.ok_or_else(|| AuthError::UnknownUser(name.to_owned()))?)
+    }
+
+    /// Signed-in devices of a user, most recently used first.
+    pub async fn devices(&self, user: Uuid) -> Result<Vec<Device>, AuthError> {
+        sqlx::query(
+            "SELECT id, device, created_at, last_used_at FROM tokens \
+             WHERE user_id = ? AND last_used_at >= ? ORDER BY last_used_at DESC",
+        )
+        .bind(user.to_string())
+        .bind(idle_cutoff())
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|r| {
+            Ok(Device {
+                id: parse_id(&r.get::<String, _>("id"))?,
+                device: r.get("device"),
+                created_at: r.get("created_at"),
+                last_used_at: r.get("last_used_at"),
+            })
+        })
+        .collect()
+    }
+
+    /// Like [`Auth::devices`], by user name.
+    pub async fn devices_of(&self, name: &str) -> Result<Vec<Device>, AuthError> {
+        self.devices(self.user_id(name).await?).await
+    }
+
+    /// Signs out one device of a user. Returns whether it existed.
+    pub async fn revoke_device(&self, user: Uuid, device: Uuid) -> Result<bool, AuthError> {
+        let res = sqlx::query("DELETE FROM tokens WHERE user_id = ? AND id = ?")
+            .bind(user.to_string())
+            .bind(device.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    /// Like [`Auth::revoke_device`], by user name.
+    pub async fn revoke_device_of(&self, name: &str, device: Uuid) -> Result<bool, AuthError> {
+        self.revoke_device(self.user_id(name).await?, device).await
     }
 
     pub async fn revoke(&self, token: &str) -> Result<(), AuthError> {
@@ -350,9 +432,38 @@ mod tests {
         let (who, token) = auth.login("Alice", "correct horse", "phone").await.unwrap();
         assert_eq!(who, user);
         assert!(token.starts_with(TOKEN_PREFIX));
-        assert_eq!(auth.authenticate(&token).await.unwrap(), Some(user));
+        let (who, device) = auth.authenticate(&token).await.unwrap().unwrap();
+        assert_eq!(who, user);
+        assert_eq!(auth.devices(user.id).await.unwrap()[0].id, device);
         auth.revoke(&token).await.unwrap();
         assert_eq!(auth.authenticate(&token).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn idle_tokens_expire() {
+        let auth = auth().await;
+        let user = auth.add_user("alice", "correct horse").await.unwrap();
+        let (_, token) = auth.login("alice", "correct horse", "phone").await.unwrap();
+        sqlx::query("UPDATE tokens SET last_used_at = ?")
+            .bind(idle_cutoff() - 1000)
+            .execute(&auth.pool)
+            .await
+            .unwrap();
+        assert_eq!(auth.authenticate(&token).await.unwrap(), None);
+        assert!(auth.devices(user.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn revoke_single_device() {
+        let auth = auth().await;
+        let user = auth.add_user("alice", "correct horse").await.unwrap();
+        let (_, phone) = auth.login("alice", "correct horse", "phone").await.unwrap();
+        let (_, web) = auth.login("alice", "correct horse", "web").await.unwrap();
+        let (_, phone_id) = auth.authenticate(&phone).await.unwrap().unwrap();
+        assert!(auth.revoke_device_of("alice", phone_id).await.unwrap());
+        assert!(!auth.revoke_device(user.id, phone_id).await.unwrap());
+        assert_eq!(auth.authenticate(&phone).await.unwrap(), None);
+        assert!(auth.authenticate(&web).await.unwrap().is_some());
     }
 
     #[tokio::test]

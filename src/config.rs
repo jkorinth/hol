@@ -13,9 +13,10 @@ pub struct Config {
     pub bind: SocketAddr,
     /// `HOL_DATABASE`, default `data/hol.db`.
     pub database: PathBuf,
-    /// `HOL_SECURE_COOKIES`, default `true`. Set to `false` only when the
-    /// server is reached over plain HTTP, e.g. inside a VPN.
-    pub secure_cookies: bool,
+    /// `HOL_HTTPS`, default `true`: clients reach the server via HTTPS
+    /// (usually through a reverse proxy). Enables `Secure` cookies and HSTS.
+    /// Set to `false` only for plain HTTP inside a VPN.
+    pub https: bool,
 }
 
 impl Config {
@@ -26,15 +27,15 @@ impl Config {
             .context("HOL_BIND must be an address like 127.0.0.1:8080")?;
         let database = std::env::var_os("HOL_DATABASE")
             .map_or_else(|| PathBuf::from("data/hol.db"), PathBuf::from);
-        let secure_cookies = match std::env::var("HOL_SECURE_COOKIES").as_deref() {
+        let https = match std::env::var("HOL_HTTPS").as_deref() {
             Err(_) | Ok("true" | "1") => true,
             Ok("false" | "0") => false,
-            Ok(other) => anyhow::bail!("HOL_SECURE_COOKIES must be true or false, not {other:?}"),
+            Ok(other) => anyhow::bail!("HOL_HTTPS must be true or false, not {other:?}"),
         };
         Ok(Self {
             bind,
             database,
-            secure_cookies,
+            https,
         })
     }
 }

@@ -8,9 +8,11 @@ CREATE TABLE users (
     created_at    INTEGER NOT NULL
 ) STRICT;
 
--- Device tokens. Only the SHA-256 of a token is stored.
+-- Device tokens. Only the SHA-256 of a token is stored; `id` is a public
+-- handle for listing and revoking.
 CREATE TABLE tokens (
     hash         TEXT    PRIMARY KEY,
+    id           TEXT    NOT NULL UNIQUE,
     user_id      TEXT    NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     device       TEXT    NOT NULL,
     created_at   INTEGER NOT NULL,

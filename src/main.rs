@@ -49,6 +49,10 @@ enum UserCommand {
     Remove { name: String },
     /// List users and their number of signed-in devices.
     List,
+    /// List a user's signed-in devices.
+    Devices { name: String },
+    /// Sign out one device of a user (ID from `devices`).
+    Revoke { name: String, device: uuid::Uuid },
 }
 
 #[tokio::main]
@@ -68,7 +72,7 @@ async fn main() -> anyhow::Result<()> {
 
 async fn serve(config: Config) -> anyhow::Result<()> {
     let log = Log::load(db::open(&config.database).await?, hol::log::SNAPSHOT_EVERY).await?;
-    let app = api::router(App::new(log, config.secure_cookies)).layer(TraceLayer::new_for_http());
+    let app = api::router(App::new(log, config.https)).layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await
@@ -121,8 +125,33 @@ async fn user(config: Config, cmd: UserCommand) -> anyhow::Result<()> {
                 println!("{name}\t{devices} device(s)");
             }
         }
+        UserCommand::Devices { name } => {
+            println!("ID\tDEVICE\tLAST USED");
+            for d in auth.devices_of(&name).await? {
+                println!("{}\t{}\t{}", d.id, d.device, ago(d.last_used_at));
+            }
+        }
+        UserCommand::Revoke { name, device } => {
+            if auth.revoke_device_of(&name, device).await? {
+                println!("signed out {device}");
+            } else {
+                anyhow::bail!("{name} has no device {device}");
+            }
+        }
     }
     Ok(())
+}
+
+/// Formats a Unix millisecond timestamp relative to now.
+fn ago(ms: i64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    match (now - ms) / 86_400_000 {
+        0 => "today".into(),
+        1 => "1 day ago".into(),
+        n => format!("{n} days ago"),
+    }
 }
 
 async fn shutdown() {

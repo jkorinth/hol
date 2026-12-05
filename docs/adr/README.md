@@ -1,0 +1,17 @@
+<!--
+SPDX-FileCopyrightText: The hol authors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# Architecture decision records
+
+One file per decision: what was decided and why. Superseded records stay,
+marked with the record that replaces them.
+
+| ADR                                   | Decision                                 |
+| ------------------------------------- | ---------------------------------------- |
+| [0001](0001-rust-workspace.md)        | Rust for server, shared core and web UI  |
+| [0002](0002-op-log-sync.md)           | Op log as source of truth, server-ordered |
+| [0003](0003-license-agpl.md)          | AGPL-3.0-or-later                        |
+| [0004](0004-repo-workflow.md)         | Conventional commits, release-please     |
+| [0005](0005-rust-types-as-schema.md)  | Rust types as schema, versioned ops      |

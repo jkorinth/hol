@@ -5,8 +5,11 @@
 //! [`hol_core::State`] in memory, a small JSON API and a `WebSocket` feed.
 
 pub mod api;
+pub mod auth;
 pub mod config;
+pub mod db;
 pub mod log;
 
+pub use api::App;
 pub use config::Config;
 pub use log::{Log, LoggedOp};

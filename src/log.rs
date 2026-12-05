@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::Context;
 use hol_core::{ApplyError, Envelope, OP_VERSION, OpId, STATE_VERSION, State, Timestamp};
 use serde::{Deserialize, Serialize};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteRow};
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use tokio::sync::{Mutex, broadcast};
 
@@ -68,30 +68,16 @@ impl Log {
 
     /// Like [`Log::open`], writing a snapshot every `snapshot_every` ops.
     pub async fn open_with(path: &Path, snapshot_every: i64) -> anyhow::Result<Self> {
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-        }
-        let opts = SqliteConnectOptions::new()
-            .filename(path)
-            .create_if_missing(true)
-            .journal_mode(SqliteJournalMode::Wal);
-        let pool = SqlitePoolOptions::new().connect_with(opts).await?;
-        Self::with_pool(pool, snapshot_every).await
+        Self::load(crate::db::open(path).await?, snapshot_every).await
     }
 
     /// An in-memory log, for tests.
     pub async fn in_memory() -> anyhow::Result<Self> {
-        let opts = SqliteConnectOptions::new().in_memory(true);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(opts)
-            .await?;
-        Self::with_pool(pool, SNAPSHOT_EVERY).await
+        Self::load(crate::db::in_memory().await?, SNAPSHOT_EVERY).await
     }
 
-    async fn with_pool(pool: SqlitePool, snapshot_every: i64) -> anyhow::Result<Self> {
-        sqlx::migrate!().run(&pool).await?;
-
+    /// Loads the log from an already migrated database.
+    pub async fn load(pool: SqlitePool, snapshot_every: i64) -> anyhow::Result<Self> {
         let (state, snapshot_seq) = load_snapshot(&pool).await?.unwrap_or_default();
         let mut inner = Inner {
             state,
@@ -130,6 +116,11 @@ impl Log {
         }
         drop(inner);
         Ok(log)
+    }
+
+    #[must_use]
+    pub fn pool(&self) -> &SqlitePool {
+        &self.pool
     }
 
     /// Current state and the sequence number it reflects.

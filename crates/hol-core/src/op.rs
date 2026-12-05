@@ -163,6 +163,16 @@ pub struct Envelope {
     pub op: Op,
 }
 
+/// An op as accepted by the server, with its position in the log and the
+/// server time it was applied at.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoggedOp {
+    pub seq: i64,
+    pub at: crate::Timestamp,
+    #[serde(flatten)]
+    pub envelope: Envelope,
+}
+
 impl TryFrom<serde_json::Value> for Envelope {
     type Error = crate::schema::SchemaError;
 

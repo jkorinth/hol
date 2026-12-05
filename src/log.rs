@@ -7,7 +7,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
 use hol_core::{ApplyError, Envelope, OP_VERSION, OpId, STATE_VERSION, State, Timestamp};
-use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use tokio::sync::{Mutex, broadcast};
@@ -15,14 +14,7 @@ use tokio::sync::{Mutex, broadcast};
 /// Default number of ops between state snapshots.
 pub const SNAPSHOT_EVERY: i64 = 500;
 
-/// An op as accepted by the server, with its position in the log.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct LoggedOp {
-    pub seq: i64,
-    pub at: Timestamp,
-    #[serde(flatten)]
-    pub envelope: Envelope,
-}
+pub use hol_core::LoggedOp;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SubmitError {

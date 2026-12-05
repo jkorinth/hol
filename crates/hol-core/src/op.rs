@@ -6,103 +6,133 @@ use serde::{Deserialize, Serialize};
 use crate::id::{CategoryId, EntryId, ImageId, ItemId, ListId, OpId, StoreId};
 use crate::model::Quantity;
 
-/// A single, field-level state change.
+/// A single, field-level state change, grouped by the entity it targets.
 ///
 /// Ops are small so that concurrent edits of different fields never conflict;
 /// concurrent edits of the same field resolve to the op the server saw last.
+///
+/// JSON form: `{"entity": "item", "type": "set_name", "id": "…", "name": "…"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "entity", rename_all = "snake_case")]
 pub enum Op {
-    CreateCategory {
-        id: CategoryId,
-        name: String,
-    },
-    RenameCategory {
-        id: CategoryId,
-        name: String,
-    },
+    Category(CategoryOp),
+    Item(ItemOp),
+    List(ListOp),
+    Entry(EntryOp),
+    Store(StoreOp),
+}
 
-    CreateItem {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum CategoryOp {
+    Create { id: CategoryId, name: String },
+    Rename { id: CategoryId, name: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ItemOp {
+    Create {
         id: ItemId,
         name: String,
         category: Option<CategoryId>,
     },
-    SetItemName {
+    SetName {
         id: ItemId,
         name: String,
     },
-    SetItemDetails {
+    SetDetails {
         id: ItemId,
         details: String,
     },
-    SetItemCategory {
+    SetCategory {
         id: ItemId,
         category: Option<CategoryId>,
     },
-    SetItemImage {
+    SetImage {
         id: ItemId,
         image: Option<ImageId>,
     },
-    SetItemBarcode {
+    SetBarcode {
         id: ItemId,
         barcode: Option<String>,
     },
+}
 
-    CreateList {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ListOp {
+    Create {
         id: ListId,
         name: String,
     },
-    RenameList {
+    Rename {
         id: ListId,
         name: String,
     },
-    DeleteList {
+    /// Deletes the list and all its entries.
+    Delete {
         id: ListId,
     },
+}
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EntryOp {
     /// Adds an item to a list. If the item is already on the list, the
     /// existing entry is reopened and updated instead.
-    AddEntry {
+    Add {
         id: EntryId,
         list: ListId,
         item: ItemId,
         quantity: Option<Quantity>,
         note: String,
     },
-    SetEntryQuantity {
+    SetQuantity {
         id: EntryId,
         quantity: Option<Quantity>,
     },
-    SetEntryNote {
+    SetNote {
         id: EntryId,
         note: String,
     },
-    CheckEntry {
+    Check {
         id: EntryId,
     },
-    UncheckEntry {
+    Uncheck {
         id: EntryId,
     },
-    RemoveEntry {
+    Remove {
         id: EntryId,
-    },
-
-    CreateStore {
-        id: StoreId,
-        name: String,
-    },
-    RenameStore {
-        id: StoreId,
-        name: String,
-    },
-    SetStoreCategoryOrder {
-        id: StoreId,
-        order: Vec<CategoryId>,
-    },
-    DeleteStore {
-        id: StoreId,
     },
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum StoreOp {
+    Create { id: StoreId, name: String },
+    Rename { id: StoreId, name: String },
+    SetCategoryOrder { id: StoreId, order: Vec<CategoryId> },
+    Delete { id: StoreId },
+}
+
+macro_rules! impl_from {
+    ($($inner:ident => $variant:ident),*) => {$(
+        impl From<$inner> for Op {
+            fn from(op: $inner) -> Self {
+                Self::$variant(op)
+            }
+        }
+    )*};
+}
+
+impl_from!(
+    CategoryOp => Category,
+    ItemOp => Item,
+    ListOp => List,
+    EntryOp => Entry,
+    StoreOp => Store
+);
 
 /// An op as sent by a client. `op_id` makes retries idempotent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -110,4 +140,27 @@ pub struct Envelope {
     pub op_id: OpId,
     #[serde(flatten)]
     pub op: Op,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_shape_round_trips() {
+        let id = ItemId::new();
+        let env = Envelope {
+            op_id: OpId::new(),
+            op: ItemOp::SetName {
+                id,
+                name: "Milk".into(),
+            }
+            .into(),
+        };
+        let json = serde_json::to_value(&env).unwrap();
+        assert_eq!(json["entity"], "item");
+        assert_eq!(json["type"], "set_name");
+        assert_eq!(json["name"], "Milk");
+        assert_eq!(serde_json::from_value::<Envelope>(json).unwrap(), env);
+    }
 }

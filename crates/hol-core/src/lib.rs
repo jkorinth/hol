@@ -15,6 +15,6 @@ mod view;
 
 pub use id::{CategoryId, EntryId, ImageId, ItemId, ListId, OpId, StoreId};
 pub use model::{Category, Entry, Item, List, Quantity, Store, Timestamp, Unit};
-pub use op::{Envelope, Op};
+pub use op::{CategoryOp, EntryOp, Envelope, ItemOp, ListOp, Op, StoreOp};
 pub use state::{ApplyError, State};
 pub use view::{ListView, list_view};

@@ -9,8 +9,8 @@ Status: accepted
 
 ## Decision
 
-- Every change is a small, field-level `Op` (e.g. `CheckEntry`,
-  `SetItemName`). Clients never send whole objects.
+- Every change is a small, field-level `Op`, grouped by entity (e.g.
+  `EntryOp::Check`, `ItemOp::SetName`). Clients never send whole objects.
 - The server appends accepted ops to an append-only `ops` table and assigns a
   monotonic `seq` and a server timestamp. The in-memory `State` is rebuilt by
   replaying the log on startup.

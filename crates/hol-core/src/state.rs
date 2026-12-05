@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::{CategoryId, EntryId, ItemId, ListId, StoreId};
 use crate::model::{Category, Entry, Item, List, Store, Timestamp};
-use crate::op::Op;
+use crate::op::{CategoryOp, EntryOp, ItemOp, ListOp, Op, StoreOp};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ApplyError {
@@ -59,31 +59,52 @@ fn ensure_new<K: Ord + std::fmt::Display, V>(
     }
 }
 
+fn ensure_exists<K: Ord + std::fmt::Display, V>(
+    map: &BTreeMap<K, V>,
+    kind: &'static str,
+    id: &K,
+) -> Result<(), ApplyError> {
+    if map.contains_key(id) {
+        Ok(())
+    } else {
+        Err(ApplyError::NotFound(kind, id.to_string()))
+    }
+}
+
 impl State {
-    fn ensure_category(&self, id: Option<&CategoryId>) -> Result<(), ApplyError> {
-        match id {
-            Some(id) if !self.categories.contains_key(id) => {
-                Err(ApplyError::NotFound("category", id.to_string()))
-            }
-            _ => Ok(()),
+    /// Applies `op` at server time `at`. On error the state is unchanged.
+    pub fn apply(&mut self, op: &Op, at: Timestamp) -> Result<(), ApplyError> {
+        match op {
+            Op::Category(op) => self.apply_category(op),
+            Op::Item(op) => self.apply_item(op),
+            Op::List(op) => self.apply_list(op),
+            Op::Entry(op) => self.apply_entry(op, at),
+            Op::Store(op) => self.apply_store(op),
         }
     }
 
-    /// Applies `op` at server time `at`. On error the state is unchanged.
-    #[allow(clippy::too_many_lines)]
-    pub fn apply(&mut self, op: &Op, at: Timestamp) -> Result<(), ApplyError> {
+    fn ensure_category(&self, id: Option<&CategoryId>) -> Result<(), ApplyError> {
+        id.map_or(Ok(()), |id| ensure_exists(&self.categories, "category", id))
+    }
+
+    fn apply_category(&mut self, op: &CategoryOp) -> Result<(), ApplyError> {
         match op {
-            Op::CreateCategory { id, name: n } => {
+            CategoryOp::Create { id, name: n } => {
                 ensure_new(&self.categories, "category", id)?;
                 let name = name(n)?;
                 self.categories.insert(*id, Category { id: *id, name });
             }
-            Op::RenameCategory { id, name: n } => {
+            CategoryOp::Rename { id, name: n } => {
                 let name = name(n)?;
                 get_mut(&mut self.categories, "category", id)?.name = name;
             }
+        }
+        Ok(())
+    }
 
-            Op::CreateItem {
+    fn apply_item(&mut self, op: &ItemOp) -> Result<(), ApplyError> {
+        match op {
+            ItemOp::Create {
                 id,
                 name: n,
                 category,
@@ -103,53 +124,59 @@ impl State {
                     },
                 );
             }
-            Op::SetItemName { id, name: n } => {
+            ItemOp::SetName { id, name: n } => {
                 let name = name(n)?;
                 get_mut(&mut self.items, "item", id)?.name = name;
             }
-            Op::SetItemDetails { id, details } => {
+            ItemOp::SetDetails { id, details } => {
                 get_mut(&mut self.items, "item", id)?.details = details.trim().to_owned();
             }
-            Op::SetItemCategory { id, category } => {
+            ItemOp::SetCategory { id, category } => {
                 self.ensure_category(category.as_ref())?;
                 get_mut(&mut self.items, "item", id)?.category = *category;
             }
-            Op::SetItemImage { id, image } => {
+            ItemOp::SetImage { id, image } => {
                 get_mut(&mut self.items, "item", id)?.image = *image;
             }
-            Op::SetItemBarcode { id, barcode } => {
+            ItemOp::SetBarcode { id, barcode } => {
                 get_mut(&mut self.items, "item", id)?.barcode = barcode.clone();
             }
+        }
+        Ok(())
+    }
 
-            Op::CreateList { id, name: n } => {
+    fn apply_list(&mut self, op: &ListOp) -> Result<(), ApplyError> {
+        match op {
+            ListOp::Create { id, name: n } => {
                 ensure_new(&self.lists, "list", id)?;
                 let name = name(n)?;
                 self.lists.insert(*id, List { id: *id, name });
             }
-            Op::RenameList { id, name: n } => {
+            ListOp::Rename { id, name: n } => {
                 let name = name(n)?;
                 get_mut(&mut self.lists, "list", id)?.name = name;
             }
-            Op::DeleteList { id } => {
-                self.lists
-                    .remove(id)
-                    .ok_or_else(|| ApplyError::NotFound("list", id.to_string()))?;
+            ListOp::Delete { id } => {
+                ensure_exists(&self.lists, "list", id)?;
+                self.lists.remove(id);
                 self.entries.retain(|_, e| e.list != *id);
             }
+        }
+        Ok(())
+    }
 
-            Op::AddEntry {
+    fn apply_entry(&mut self, op: &EntryOp, at: Timestamp) -> Result<(), ApplyError> {
+        match op {
+            EntryOp::Add {
                 id,
                 list,
                 item,
                 quantity,
                 note,
             } => {
-                if !self.lists.contains_key(list) {
-                    return Err(ApplyError::NotFound("list", list.to_string()));
-                }
-                if !self.items.contains_key(item) {
-                    return Err(ApplyError::NotFound("item", item.to_string()));
-                }
+                ensure_exists(&self.lists, "list", list)?;
+                ensure_exists(&self.items, "item", item)?;
+                let note = note.trim();
                 if let Some(existing) = self
                     .entries
                     .values_mut()
@@ -159,8 +186,8 @@ impl State {
                     if quantity.is_some() {
                         existing.quantity = *quantity;
                     }
-                    if !note.trim().is_empty() {
-                        note.trim().clone_into(&mut existing.note);
+                    if !note.is_empty() {
+                        note.clone_into(&mut existing.note);
                     }
                 } else {
                     ensure_new(&self.entries, "entry", id)?;
@@ -171,31 +198,35 @@ impl State {
                             list: *list,
                             item: *item,
                             quantity: *quantity,
-                            note: note.trim().to_owned(),
+                            note: note.to_owned(),
                             checked_at: None,
                         },
                     );
                 }
             }
-            Op::SetEntryQuantity { id, quantity } => {
+            EntryOp::SetQuantity { id, quantity } => {
                 get_mut(&mut self.entries, "entry", id)?.quantity = *quantity;
             }
-            Op::SetEntryNote { id, note } => {
+            EntryOp::SetNote { id, note } => {
                 get_mut(&mut self.entries, "entry", id)?.note = note.trim().to_owned();
             }
-            Op::CheckEntry { id } => {
+            EntryOp::Check { id } => {
                 get_mut(&mut self.entries, "entry", id)?.checked_at = Some(at);
             }
-            Op::UncheckEntry { id } => {
+            EntryOp::Uncheck { id } => {
                 get_mut(&mut self.entries, "entry", id)?.checked_at = None;
             }
-            Op::RemoveEntry { id } => {
-                self.entries
-                    .remove(id)
-                    .ok_or_else(|| ApplyError::NotFound("entry", id.to_string()))?;
+            EntryOp::Remove { id } => {
+                ensure_exists(&self.entries, "entry", id)?;
+                self.entries.remove(id);
             }
+        }
+        Ok(())
+    }
 
-            Op::CreateStore { id, name: n } => {
+    fn apply_store(&mut self, op: &StoreOp) -> Result<(), ApplyError> {
+        match op {
+            StoreOp::Create { id, name: n } => {
                 ensure_new(&self.stores, "store", id)?;
                 let name = name(n)?;
                 self.stores.insert(
@@ -207,11 +238,11 @@ impl State {
                     },
                 );
             }
-            Op::RenameStore { id, name: n } => {
+            StoreOp::Rename { id, name: n } => {
                 let name = name(n)?;
                 get_mut(&mut self.stores, "store", id)?.name = name;
             }
-            Op::SetStoreCategoryOrder { id, order } => {
+            StoreOp::SetCategoryOrder { id, order } => {
                 for c in order {
                     self.ensure_category(Some(c))?;
                 }
@@ -223,10 +254,9 @@ impl State {
                 }
                 get_mut(&mut self.stores, "store", id)?.category_order = deduped;
             }
-            Op::DeleteStore { id } => {
-                self.stores
-                    .remove(id)
-                    .ok_or_else(|| ApplyError::NotFound("store", id.to_string()))?;
+            StoreOp::Delete { id } => {
+                ensure_exists(&self.stores, "store", id)?;
+                self.stores.remove(id);
             }
         }
         Ok(())
@@ -237,24 +267,37 @@ impl State {
 mod tests {
     use super::*;
 
+    fn add(list: ListId, item: ItemId) -> Op {
+        EntryOp::Add {
+            id: EntryId::new(),
+            list,
+            item,
+            quantity: None,
+            note: String::new(),
+        }
+        .into()
+    }
+
     fn setup() -> (State, ListId, ItemId) {
         let mut s = State::default();
         let list = ListId::new();
         let item = ItemId::new();
         s.apply(
-            &Op::CreateList {
+            &ListOp::Create {
                 id: list,
                 name: "Weekly".into(),
-            },
+            }
+            .into(),
             Timestamp(1),
         )
         .unwrap();
         s.apply(
-            &Op::CreateItem {
+            &ItemOp::Create {
                 id: item,
                 name: "Apples".into(),
                 category: None,
-            },
+            }
+            .into(),
             Timestamp(2),
         )
         .unwrap();
@@ -264,48 +307,32 @@ mod tests {
     #[test]
     fn check_and_uncheck() {
         let (mut s, list, item) = setup();
-        let e = EntryId::new();
-        s.apply(
-            &Op::AddEntry {
-                id: e,
-                list,
-                item,
-                quantity: None,
-                note: String::new(),
-            },
-            Timestamp(3),
-        )
-        .unwrap();
-        s.apply(&Op::CheckEntry { id: e }, Timestamp(4)).unwrap();
+        s.apply(&add(list, item), Timestamp(3)).unwrap();
+        let e = *s.entries.keys().next().unwrap();
+        s.apply(&EntryOp::Check { id: e }.into(), Timestamp(4))
+            .unwrap();
         assert_eq!(s.entries[&e].checked_at, Some(Timestamp(4)));
-        s.apply(&Op::UncheckEntry { id: e }, Timestamp(5)).unwrap();
+        s.apply(&EntryOp::Uncheck { id: e }.into(), Timestamp(5))
+            .unwrap();
         assert_eq!(s.entries[&e].checked_at, None);
     }
 
     #[test]
     fn add_existing_item_reopens_entry() {
         let (mut s, list, item) = setup();
-        let e = EntryId::new();
+        s.apply(&add(list, item), Timestamp(3)).unwrap();
+        let e = *s.entries.keys().next().unwrap();
+        s.apply(&EntryOp::Check { id: e }.into(), Timestamp(4))
+            .unwrap();
         s.apply(
-            &Op::AddEntry {
-                id: e,
-                list,
-                item,
-                quantity: None,
-                note: String::new(),
-            },
-            Timestamp(3),
-        )
-        .unwrap();
-        s.apply(&Op::CheckEntry { id: e }, Timestamp(4)).unwrap();
-        s.apply(
-            &Op::AddEntry {
+            &EntryOp::Add {
                 id: EntryId::new(),
                 list,
                 item,
                 quantity: None,
                 note: "ripe".into(),
-            },
+            }
+            .into(),
             Timestamp(5),
         )
         .unwrap();
@@ -319,25 +346,16 @@ mod tests {
         let (mut s, list, item) = setup();
         let other = ListId::new();
         s.apply(
-            &Op::CreateList {
+            &ListOp::Create {
                 id: other,
                 name: "Party".into(),
-            },
+            }
+            .into(),
             Timestamp(3),
         )
         .unwrap();
         for l in [list, other] {
-            s.apply(
-                &Op::AddEntry {
-                    id: EntryId::new(),
-                    list: l,
-                    item,
-                    quantity: None,
-                    note: String::new(),
-                },
-                Timestamp(4),
-            )
-            .unwrap();
+            s.apply(&add(l, item), Timestamp(4)).unwrap();
         }
         assert_eq!(s.entries.len(), 2);
     }
@@ -347,25 +365,17 @@ mod tests {
         let (mut s, list, _) = setup();
         let before = s.clone();
         let err = s
-            .apply(
-                &Op::AddEntry {
-                    id: EntryId::new(),
-                    list,
-                    item: ItemId::new(),
-                    quantity: None,
-                    note: String::new(),
-                },
-                Timestamp(3),
-            )
+            .apply(&add(list, ItemId::new()), Timestamp(3))
             .unwrap_err();
         assert!(matches!(err, ApplyError::NotFound("item", _)));
         assert_eq!(s, before);
         assert_eq!(
             s.apply(
-                &Op::RenameList {
+                &ListOp::Rename {
                     id: list,
                     name: "  ".into()
-                },
+                }
+                .into(),
                 Timestamp(4)
             ),
             Err(ApplyError::EmptyName)
@@ -375,18 +385,9 @@ mod tests {
     #[test]
     fn delete_list_removes_entries() {
         let (mut s, list, item) = setup();
-        s.apply(
-            &Op::AddEntry {
-                id: EntryId::new(),
-                list,
-                item,
-                quantity: None,
-                note: String::new(),
-            },
-            Timestamp(3),
-        )
-        .unwrap();
-        s.apply(&Op::DeleteList { id: list }, Timestamp(4)).unwrap();
+        s.apply(&add(list, item), Timestamp(3)).unwrap();
+        s.apply(&ListOp::Delete { id: list }.into(), Timestamp(4))
+            .unwrap();
         assert!(s.entries.is_empty());
     }
 }

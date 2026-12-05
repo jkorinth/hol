@@ -79,7 +79,7 @@ pub fn list_view(state: &State, list: ListId, store: Option<StoreId>) -> ListVie
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ItemId, Op, Timestamp};
+    use crate::{CategoryOp, EntryOp, ItemId, ItemOp, ListOp, Op, StoreOp, Timestamp};
 
     struct Fixture {
         state: State,
@@ -100,40 +100,39 @@ mod tests {
                 cans: CategoryId::new(),
                 t: 0,
             };
-            f.op(Op::CreateList {
+            f.op(ListOp::Create {
                 id: f.list,
                 name: "Weekly".into(),
             });
-            f.op(Op::CreateCategory {
+            f.op(CategoryOp::Create {
                 id: f.fruit,
                 name: "Fruit".into(),
             });
-            f.op(Op::CreateCategory {
+            f.op(CategoryOp::Create {
                 id: f.frozen,
                 name: "Frozen".into(),
             });
-            f.op(Op::CreateCategory {
+            f.op(CategoryOp::Create {
                 id: f.cans,
                 name: "Canned".into(),
             });
             f
         }
 
-        #[allow(clippy::needless_pass_by_value)]
-        fn op(&mut self, op: Op) {
+        fn op(&mut self, op: impl Into<Op>) {
             self.t += 1;
-            self.state.apply(&op, Timestamp(self.t)).unwrap();
+            self.state.apply(&op.into(), Timestamp(self.t)).unwrap();
         }
 
         fn add(&mut self, name: &str, category: Option<CategoryId>) -> EntryId {
             let item = ItemId::new();
             let entry = EntryId::new();
-            self.op(Op::CreateItem {
+            self.op(ItemOp::Create {
                 id: item,
                 name: name.into(),
                 category,
             });
-            self.op(Op::AddEntry {
+            self.op(EntryOp::Add {
                 id: entry,
                 list: self.list,
                 item,
@@ -154,11 +153,11 @@ mod tests {
         let misc = f.add("Batteries", None);
 
         let store = StoreId::new();
-        f.op(Op::CreateStore {
+        f.op(StoreOp::Create {
             id: store,
             name: "Corner shop".into(),
         });
-        f.op(Op::SetStoreCategoryOrder {
+        f.op(StoreOp::SetCategoryOrder {
             id: store,
             order: vec![f.frozen, f.fruit],
         });
@@ -188,8 +187,8 @@ mod tests {
         let mut f = Fixture::new();
         let a = f.add("A", None);
         let b = f.add("B", None);
-        f.op(Op::CheckEntry { id: a });
-        f.op(Op::CheckEntry { id: b });
+        f.op(EntryOp::Check { id: a });
+        f.op(EntryOp::Check { id: b });
         let v = list_view(&f.state, f.list, None);
         assert_eq!(v.done, vec![b, a]);
         assert!(v.open.is_empty());

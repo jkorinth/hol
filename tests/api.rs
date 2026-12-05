@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use futures_util::StreamExt;
 use hol::{Log, LoggedOp, api};
-use hol_core::{EntryId, Envelope, ItemId, ListId, Op, OpId};
+use hol_core::{EntryId, EntryOp, Envelope, ItemId, ItemOp, ListId, ListOp, Op, OpId};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -27,10 +27,10 @@ fn post_ops(ops: &[Envelope]) -> Request<Body> {
         .unwrap()
 }
 
-fn env(op: Op) -> Envelope {
+fn env(op: impl Into<Op>) -> Envelope {
     Envelope {
         op_id: OpId::new(),
-        op,
+        op: op.into(),
     }
 }
 
@@ -42,26 +42,26 @@ async fn submit_replay_and_idempotency() {
     let list = ListId::new();
     let item = ItemId::new();
     let entry = EntryId::new();
-    let create = env(Op::CreateList {
+    let create = env(ListOp::Create {
         id: list,
         name: "Weekly".into(),
     });
     let batch = vec![
         create.clone(),
-        env(Op::CreateItem {
+        env(ItemOp::Create {
             id: item,
             name: "Milk".into(),
             category: None,
         }),
-        env(Op::AddEntry {
+        env(EntryOp::Add {
             id: entry,
             list,
             item,
             quantity: None,
             note: String::new(),
         }),
-        env(Op::CheckEntry { id: EntryId::new() }), // unknown entry
-        env(Op::CheckEntry { id: entry }),
+        env(EntryOp::Check { id: EntryId::new() }), // unknown entry
+        env(EntryOp::Check { id: entry }),
     ];
     let (status, body) = call(&app, post_ops(&batch)).await;
     assert_eq!(status, StatusCode::OK);
@@ -101,13 +101,13 @@ async fn state_survives_restart() {
     let list = ListId::new();
     {
         let log = Log::open(&db).await.unwrap();
-        log.submit(env(Op::CreateList {
+        log.submit(env(ListOp::Create {
             id: list,
             name: "Weekly".into(),
         }))
         .await
         .unwrap();
-        log.submit(env(Op::RenameList {
+        log.submit(env(ListOp::Rename {
             id: list,
             name: "Groceries".into(),
         }))
@@ -133,7 +133,7 @@ async fn websocket_pushes_accepted_ops() {
         .await
         .unwrap();
     let list = ListId::new();
-    log.submit(env(Op::CreateList {
+    log.submit(env(ListOp::Create {
         id: list,
         name: "Weekly".into(),
     }))
@@ -145,9 +145,10 @@ async fn websocket_pushes_accepted_ops() {
     assert_eq!(op.seq, 1);
     assert_eq!(
         op.envelope.op,
-        Op::CreateList {
+        ListOp::Create {
             id: list,
             name: "Weekly".into()
         }
+        .into()
     );
 }

@@ -37,6 +37,7 @@ fn v1() {
     let s = replay(include_str!("fixtures/ops-v1.jsonl"));
 
     assert_eq!(s.categories.len(), 2);
+    assert_eq!(s.items.len(), 2);
     assert_eq!(s.lists.len(), 1);
     assert_eq!(s.lists[&ListId(id(1))].name, "Weekly");
 

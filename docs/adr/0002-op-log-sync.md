@@ -23,7 +23,10 @@ Status: accepted
 - Clients load `GET /api/v1/state`, then follow `GET /api/v1/ws`. After a
   disconnect they catch up with `GET /api/v1/ops?since=<seq>`.
 - Adding an item that is already on a list reopens the existing entry instead
-  of creating a duplicate.
+  of creating a duplicate. The entry ID sent with that op becomes an alias of
+  the existing entry, so the client's follow-up ops still apply.
+- State-independent limits (lengths, quantities, barcodes) are checked only
+  when an op is submitted, never on replay.
 
 ## Rationale
 

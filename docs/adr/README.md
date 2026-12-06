@@ -17,3 +17,4 @@ marked with the record that replaces them.
 | [0005](0005-rust-types-as-schema.md)  | Rust types as schema, versioned ops      |
 | [0006](0006-authentication.md)        | Password login, device tokens            |
 | [0007](0007-web-ui.md)                | Leptos web UI, strict CSP, client sync   |
+| [0008](0008-images.md)                | Item images, re-encoded on upload        |

@@ -5,7 +5,7 @@
 //! because the UI is served from the same origin.
 
 use gloo_net::http::{Request, Response};
-use hol_core::{Envelope, LoggedOp, OpId, State};
+use hol_core::{Envelope, ImageId, LoggedOp, OpId, State};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +101,26 @@ pub async fn state() -> Result<Snapshot, ApiError> {
 pub async fn ops_since(seq: i64) -> Result<Vec<LoggedOp>, ApiError> {
     let url = format!("/api/v1/ops?since={seq}");
     json(check(Request::get(&url).send().await).await?).await
+}
+
+#[derive(Deserialize)]
+struct Uploaded {
+    id: ImageId,
+}
+
+/// Uploads a photo; the server stores a cleaned, scaled copy.
+pub async fn upload_image(file: web_sys::File) -> Result<ImageId, ApiError> {
+    let req = Request::post("/api/v1/images")
+        .header("content-type", &file.type_())
+        .body(file)
+        .map_err(|_| ApiError::Network)?;
+    let up: Uploaded = json(check(req.send().await).await?).await?;
+    Ok(up.id)
+}
+
+/// URL of a stored image.
+pub fn image_url(id: ImageId) -> String {
+    format!("/api/v1/images/{id}")
 }
 
 pub async fn submit(ops: &[Envelope]) -> Result<Vec<SubmitResult>, ApiError> {

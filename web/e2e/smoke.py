@@ -14,7 +14,9 @@ Run: pip install playwright && python3 web/e2e/smoke.py
 
 import asyncio
 import os
+import struct
 import sys
+import zlib
 
 from playwright.async_api import async_playwright, expect
 
@@ -25,6 +27,27 @@ PASSWORD = os.environ.get("E2E_PASSWORD", "correct horse battery")
 ADD = "Artikel hinzufügen…"
 
 problems = []
+
+
+def png(width, height, rgb):
+    """A minimal solid-color PNG."""
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(
+            ">I", zlib.crc32(kind + data)
+        )
+
+    row = b"\0" + bytes(rgb) * width
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IEND", b"")
+    )
+
+
+async def loaded(img):
+    return await img.evaluate("i => i.complete && i.naturalWidth > 0")
 
 
 async def shot(page, name):
@@ -115,6 +138,19 @@ async def main():
         await a.locator(".dialog .row select").select_option(label="kg")
         await a.get_by_role("button", name="Schließen").click()
         await expect(a.locator(".entry", has_text="Äpfel")).to_contain_text("1,5 kg")
+
+        # Photo upload: stored server-side as a cleaned JPEG, shown as thumbnail.
+        await a.locator(".entry", has_text="Äpfel").locator(".edit").click()
+        await a.locator(".dialog input[type=file]").set_input_files(
+            files=[{"name": "apfel.png", "mimeType": "image/png", "buffer": png(1600, 1200, (200, 40, 40))}]
+        )
+        photo = a.locator(".dialog .photo img")
+        await expect(photo).to_be_visible(timeout=10000)
+        await a.wait_for_function("document.querySelector('.dialog .photo img').naturalWidth === 1024")
+        await a.get_by_role("button", name="Schließen").click()
+        thumb = a.locator(".entry", has_text="Äpfel").locator("img.thumb")
+        await expect(thumb).to_be_visible()
+        assert await loaded(thumb)
 
         # One tap puts an item into the cart.
         await a.locator(".entry .tap", has_text="Milch").click()

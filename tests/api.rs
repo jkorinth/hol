@@ -4,6 +4,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use futures_util::StreamExt;
+use hol::images::Images;
 use hol::{App, Log, LoggedOp, api};
 use hol_core::{EntryId, EntryOp, Envelope, ItemId, ItemOp, ListId, ListOp, Op, OpId};
 use http_body_util::BodyExt;
@@ -12,6 +13,10 @@ use tower::ServiceExt;
 
 const USER: &str = "alice";
 const PASSWORD: &str = "correct horse battery";
+
+fn temp_images() -> Images {
+    Images::open(std::env::temp_dir().join(format!("hol-images-{}", OpId::new()))).unwrap()
+}
 
 struct TestApp {
     router: axum::Router,
@@ -22,7 +27,7 @@ struct TestApp {
 /// An in-memory server with one user, logged in.
 async fn test_app() -> TestApp {
     let log = Log::in_memory().await.unwrap();
-    let app = App::new(log.clone(), false);
+    let app = App::new(log.clone(), temp_images(), false);
     app.auth.add_user(USER, PASSWORD).await.unwrap();
     let (_, token) = app.auth.login(USER, PASSWORD, "test").await.unwrap();
     TestApp {
@@ -332,7 +337,11 @@ async fn devices_list_and_revoke() {
 #[tokio::test]
 async fn hsts_only_with_https() {
     for https in [false, true] {
-        let router = api::router(App::new(Log::in_memory().await.unwrap(), https));
+        let router = api::router(App::new(
+            Log::in_memory().await.unwrap(),
+            temp_images(),
+            https,
+        ));
         let res = router.oneshot(get("/healthz")).await.unwrap();
         assert_eq!(
             res.headers().contains_key("strict-transport-security"),
@@ -347,7 +356,8 @@ async fn serves_web_ui_with_security_headers() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html><title>hol</title>").unwrap();
     std::fs::write(dir.join("app.js"), "export {};").unwrap();
-    let app = App::new(Log::in_memory().await.unwrap(), true).with_web_dir(dir.clone());
+    let app =
+        App::new(Log::in_memory().await.unwrap(), temp_images(), true).with_web_dir(dir.clone());
     let router = api::router(app);
 
     for (uri, expect) in [
@@ -375,4 +385,52 @@ async fn serves_web_ui_with_security_headers() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
     assert_eq!(res.headers()["cache-control"], "no-store");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn image_upload_and_download() {
+    let app = test_app().await;
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(2000, 1000, image::Rgb([1, 2, 3]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    let upload = |body: Vec<u8>| {
+        Request::post("/api/v1/images")
+            .header("content-type", "image/png")
+            .body(Body::from(body))
+            .unwrap()
+    };
+    let (status, body) = app.call(upload(png.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = body["id"].as_str().unwrap().to_owned();
+
+    // Without a token: no image.
+    let (status, _) = send(&app.router, get(&format!("/api/v1/images/{id}"))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let mut req = get(&format!("/api/v1/images/{id}"));
+    req.headers_mut().insert(
+        "authorization",
+        format!("Bearer {}", app.token).parse().unwrap(),
+    );
+    let res = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "image/jpeg");
+    assert!(
+        res.headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let img = image::load_from_memory(&bytes).unwrap();
+    assert_eq!((img.width(), img.height()), (1024, 512));
+
+    let (status, _) = app.call(upload(b"<svg/>".to_vec())).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let (status, _) = app
+        .call(get(&format!("/api/v1/images/{}", OpId::new())))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

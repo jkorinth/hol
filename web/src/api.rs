@@ -16,6 +16,8 @@ pub enum ApiError {
     Server(String),
     /// The server could not be reached.
     Network,
+    /// The requested thing does not exist.
+    NotFound,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -52,6 +54,7 @@ async fn check(res: Result<Response, gloo_net::Error>) -> Result<Response, ApiEr
     match res.status() {
         200..=299 => Ok(res),
         401 => Err(ApiError::Unauthorized),
+        404 => Err(ApiError::NotFound),
         _ => Err(ApiError::Server(
             res.json::<ErrorBody>()
                 .await
@@ -115,6 +118,32 @@ pub async fn upload_image(file: web_sys::File) -> Result<ImageId, ApiError> {
         .body(file)
         .map_err(|_| ApiError::Network)?;
     let up: Uploaded = json(check(req.send().await).await?).await?;
+    Ok(up.id)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Product {
+    pub barcode: String,
+    pub name: Option<String>,
+    pub brand: Option<String>,
+    pub quantity: Option<String>,
+    pub image: bool,
+}
+
+/// Looks up a barcode in the product database, via the server.
+pub async fn lookup(barcode: &str, lang: &str) -> Result<Option<Product>, ApiError> {
+    let url = format!("/api/v1/lookup/{barcode}?lang={lang}");
+    match check(Request::get(&url).send().await).await {
+        Ok(res) => json(res).await.map(Some),
+        Err(ApiError::NotFound) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Stores the product database's image for `barcode` as an item image.
+pub async fn import_image(barcode: &str, lang: &str) -> Result<ImageId, ApiError> {
+    let url = format!("/api/v1/lookup/{barcode}/image?lang={lang}");
+    let up: Uploaded = json(check(Request::post(&url).send().await).await?).await?;
     Ok(up.id)
 }
 

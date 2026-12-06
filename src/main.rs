@@ -7,6 +7,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use hol::auth::Auth;
 use hol::images::Images;
+use hol::lookup::Lookup;
 use hol::{App, Config, Log, api, db};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -76,6 +77,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let images = Images::open(&config.image_dir)
         .with_context(|| format!("opening {}", config.image_dir.display()))?;
     let mut app = App::new(log, images, config.https);
+    if let Some(url) = &config.open_food_facts {
+        tracing::info!(%url, "product lookup enabled");
+        app = app.with_lookup(Lookup::new(url).context("HOL_OPEN_FOOD_FACTS_URL")?);
+    }
     if config.web_dir.join("index.html").is_file() {
         tracing::info!(dir = %config.web_dir.display(), "serving web UI");
         app = app.with_web_dir(config.web_dir);

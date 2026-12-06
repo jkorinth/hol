@@ -18,3 +18,4 @@ marked with the record that replaces them.
 | [0006](0006-authentication.md)        | Password login, device tokens            |
 | [0007](0007-web-ui.md)                | Leptos web UI, strict CSP, client sync   |
 | [0008](0008-images.md)                | Item images, re-encoded on upload        |
+| [0009](0009-barcode-lookup.md)        | Server-side barcode lookup, suggestions  |

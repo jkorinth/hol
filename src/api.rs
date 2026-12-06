@@ -32,6 +32,7 @@ use uuid::Uuid;
 use crate::auth::{Auth, AuthError, Device, User};
 use crate::images::{ImageError, Images, MAX_UPLOAD};
 use crate::log::{Log, LoggedOp, SubmitError};
+use crate::lookup::{Lookup, LookupError};
 
 const MAX_PAGE: i64 = 1000;
 const COOKIE_NAME: &str = "hol_token";
@@ -44,6 +45,8 @@ pub struct App {
     pub log: Log,
     pub auth: Auth,
     pub images: Images,
+    /// Product lookup by barcode; `None` when disabled.
+    pub lookup: Option<Lookup>,
     /// Clients use HTTPS: `Secure` cookies and HSTS.
     pub https: bool,
     /// Directory with the built web UI, served at `/`.
@@ -58,9 +61,17 @@ impl App {
             log,
             auth,
             images,
+            lookup: None,
             https,
             web_dir: None,
         }
+    }
+
+    /// Enables product lookup by barcode.
+    #[must_use]
+    pub fn with_lookup(mut self, lookup: Lookup) -> Self {
+        self.lookup = Some(lookup);
+        self
     }
 
     /// Serves the web UI from `dir`.
@@ -96,6 +107,8 @@ pub fn router(app: App) -> Router {
             post(upload_image).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
         )
         .route("/api/v1/images/{id}", get(image))
+        .route("/api/v1/lookup/{barcode}", get(lookup))
+        .route("/api/v1/lookup/{barcode}/image", post(import_image))
         .route_layer(middleware::from_fn_with_state(app.clone(), require_auth));
     let https = app.https;
     let web_dir = app.web_dir.clone();
@@ -258,12 +271,79 @@ async fn logout(State(app): State<App>, Extension(Token(token)): Extension<Token
     res
 }
 
+fn image_error(e: ImageError) -> Response {
+    match e {
+        ImageError::Io(e) => internal(&e),
+        e @ ImageError::TooLarge => error(StatusCode::PAYLOAD_TOO_LARGE, &e.to_string()),
+        e => error(StatusCode::UNSUPPORTED_MEDIA_TYPE, &e.to_string()),
+    }
+}
+
+fn lookup_error(e: &LookupError) -> Response {
+    match e {
+        LookupError::InvalidBarcode => error(StatusCode::BAD_REQUEST, &e.to_string()),
+        LookupError::Upstream | LookupError::TooLarge => {
+            error(StatusCode::BAD_GATEWAY, &e.to_string())
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Lang {
+    #[serde(default)]
+    lang: String,
+}
+
+async fn lookup(
+    State(app): State<App>,
+    Path(barcode): Path<String>,
+    Query(q): Query<Lang>,
+) -> Response {
+    let Some(lookup) = &app.lookup else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product lookup is disabled",
+        );
+    };
+    match lookup.product(&barcode, &q.lang).await {
+        Ok(Some((product, _))) => Json(product).into_response(),
+        Ok(None) => error(StatusCode::NOT_FOUND, "product not found"),
+        Err(e) => lookup_error(&e),
+    }
+}
+
+/// Imports the product's image as a new item image.
+async fn import_image(
+    State(app): State<App>,
+    Path(barcode): Path<String>,
+    Query(q): Query<Lang>,
+) -> Response {
+    let Some(lookup) = &app.lookup else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product lookup is disabled",
+        );
+    };
+    let url = match lookup.product(&barcode, &q.lang).await {
+        Ok(Some((_, Some(url)))) => url,
+        Ok(_) => return error(StatusCode::NOT_FOUND, "no product image"),
+        Err(e) => return lookup_error(&e),
+    };
+    let bytes = match lookup.image(url).await {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return error(StatusCode::NOT_FOUND, "no product image"),
+        Err(e) => return lookup_error(&e),
+    };
+    match app.images.store(bytes).await {
+        Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
+        Err(e) => image_error(e),
+    }
+}
+
 async fn upload_image(State(app): State<App>, body: bytes::Bytes) -> Response {
     match app.images.store(body).await {
         Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
-        Err(ImageError::Io(e)) => internal(&e),
-        Err(e @ ImageError::TooLarge) => error(StatusCode::PAYLOAD_TOO_LARGE, &e.to_string()),
-        Err(e) => error(StatusCode::UNSUPPORTED_MEDIA_TYPE, &e.to_string()),
+        Err(e) => image_error(e),
     }
 }
 

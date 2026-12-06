@@ -89,6 +89,8 @@ jobs:
       HOL_BIND: 127.0.0.1:8080
       HOL_HTTPS: "false"
       HOL_WEB_DIR: web/dist
+      # Fake product database started by the e2e script.
+      HOL_OPEN_FOOD_FACTS_URL: http://127.0.0.1:8098
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install

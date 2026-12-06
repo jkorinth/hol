@@ -232,3 +232,11 @@ span.thumb {
 .done .thumb { opacity: 0.4; }
 .suggestions button { align-items: center; gap: 0.6rem; }
 .suggestions .thumb { width: 1.8rem; height: 1.8rem; }
+
+/* Barcode scanner */
+.add-bar { display: flex; gap: 0.4rem; align-items: center; }
+.add-bar input { flex: 1; }
+.add-bar .scan { font-size: 1.4rem; padding: 0.5rem; }
+.scanner video { width: 100%; max-height: 40vh; object-fit: cover; border-radius: var(--radius); background: #000; }
+.scanner .product { margin-top: 0.75rem; }
+.scanner .product button { width: 100%; }

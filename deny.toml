@@ -26,6 +26,11 @@ allow = [
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
 
+# Mozilla's CA root list, data rather than code.
+[[licenses.exceptions]]
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]
+
 [licenses.private]
 ignore = true
 

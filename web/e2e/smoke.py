@@ -8,15 +8,20 @@ password in E2E_PASSWORD. Environment:
     HOL_E2E_URL      server URL (default http://127.0.0.1:8080/)
     HOL_E2E_CHROME   Chrome binary (default /usr/bin/google-chrome)
     HOL_E2E_SHOTS    directory for screenshots (optional)
+    HOL_E2E_OFF_PORT port for the fake product database (default 8098); start
+                     the server with HOL_OPEN_FOOD_FACTS_URL pointing to it
 
 Run: pip install playwright && python3 web/e2e/smoke.py
 """
 
 import asyncio
+import json
 import os
 import struct
 import sys
+import threading
 import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from playwright.async_api import async_playwright, expect
 
@@ -24,6 +29,7 @@ URL = os.environ.get("HOL_E2E_URL", "http://127.0.0.1:8080/")
 CHROME = os.environ.get("HOL_E2E_CHROME", "/usr/bin/google-chrome")
 SHOTS = os.environ.get("HOL_E2E_SHOTS")
 PASSWORD = os.environ.get("E2E_PASSWORD", "correct horse battery")
+OFF_PORT = int(os.environ.get("HOL_E2E_OFF_PORT", "8098"))
 ADD = "Artikel hinzufügen…"
 
 problems = []
@@ -46,6 +52,41 @@ def png(width, height, rgb):
     )
 
 
+class FakeProductDatabase(BaseHTTPRequestHandler):
+    """Answers like Open Food Facts for one product."""
+
+    def do_GET(self):
+        if self.path.startswith("/api/v2/product/4000000000017"):
+            body = json.dumps(
+                {
+                    "status": 1,
+                    "product": {
+                        "product_name": "Whole milk",
+                        "product_name_de": "Vollmilch",
+                        "brands": "Testhof",
+                        "quantity": "1 l",
+                        "image_front_url": f"http://127.0.0.1:{OFF_PORT}/front.png",
+                    },
+                }
+            ).encode()
+            kind = "application/json"
+        elif self.path.startswith("/api/v2/product/"):
+            body, kind = b'{"status": 0}', "application/json"
+        elif self.path == "/front.png":
+            body, kind = png(300, 400, (240, 240, 250)), "image/png"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("content-type", kind)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
 async def loaded(img):
     return await img.evaluate("i => i.complete && i.naturalWidth > 0")
 
@@ -63,13 +104,20 @@ async def new_page(browser, user):
     page = await ctx.new_page()
 
     def on_console(msg):
-        # Expected: the session check answers 401 before login, and requests
-        # fail while the browser is offline.
-        expected = ("401", "ERR_INTERNET_DISCONNECTED")
-        if msg.type in ("error", "warning") and not any(e in msg.text for e in expected):
+        # Failed requests are checked below, with their URLs.
+        if msg.type in ("error", "warning") and "Failed to load resource" not in msg.text:
             problems.append(f"{user}: console {msg.type}: {msg.text}")
 
+    def on_response(res):
+        # Expected: the session check before login, unknown barcodes.
+        expected = (res.status == 401 and res.url.endswith("/api/v1/me")) or (
+            res.status == 404 and "/api/v1/lookup/" in res.url
+        )
+        if res.status >= 400 and not expected:
+            problems.append(f"{user}: HTTP {res.status} for {res.url}")
+
     page.on("console", on_console)
+    page.on("response", on_response)
     page.on("pageerror", lambda e: problems.append(f"{user}: page error: {e}"))
     await page.goto(URL)
     await page.get_by_label("Benutzername").fill(user)
@@ -95,6 +143,8 @@ async def groups(page):
 
 
 async def main():
+    off = ThreadingHTTPServer(("127.0.0.1", OFF_PORT), FakeProductDatabase)
+    threading.Thread(target=off.serve_forever, daemon=True).start()
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             executable_path=CHROME, args=["--no-sandbox", "--headless=new"]
@@ -196,7 +246,42 @@ async def main():
         )
         await expect(a.locator(".status.offline")).to_have_count(0, timeout=40000)
 
+        # Barcode: a known product is looked up, gets a name, details, image
+        # and a category learned from "Milch".
+        await a.get_by_role("button", name="Barcode scannen").click()
+        await a.get_by_placeholder("Barcode").fill("4000000000017")
+        await a.get_by_role("button", name="Suchen").click()
+        await expect(a.get_by_label("Name")).to_have_value("Vollmilch")
+        await expect(a.locator(".scanner")).to_contain_text("Testhof · 1 l")
+        await shot(a, "5-barcode")
+        await a.get_by_role("button", name="Hinzufügen").click()
+        milk = a.locator(".group", has_text="Kühlregal").locator(".entry", has_text="Vollmilch")
+        await expect(milk).to_be_visible()
+        await expect(milk.locator("img.thumb")).to_be_visible(timeout=10000)
+        assert await loaded(milk.locator("img.thumb"))
+
+        # Scanning it again adds the existing item instead of a new one.
+        await a.locator(".entry .tap", has_text="Vollmilch").click()
+        await a.get_by_role("button", name="Barcode scannen").click()
+        await a.get_by_placeholder("Barcode").fill("4000000000017")
+        await a.get_by_role("button", name="Suchen").click()
+        await expect(a.locator(".scanner")).to_have_count(0)
+        await expect(a.locator(".shopping .entry .name", has_text="Vollmilch")).to_have_count(1)
+
+        # Unknown barcodes can be named by hand.
+        await a.get_by_role("button", name="Barcode scannen").click()
+        await a.get_by_placeholder("Barcode").fill("4000000000048")
+        await a.get_by_role("button", name="Suchen").click()
+        await expect(a.locator(".scanner")).to_contain_text("Unbekanntes Produkt")
+        await a.get_by_label("Name").fill("Hausmarke Senf")
+        await a.get_by_role("button", name="Hinzufügen").click()
+        await expect(a.locator(".entry .name", has_text="Hausmarke Senf")).to_be_visible()
+        await expect(b.locator(".entry .name", has_text="Hausmarke Senf")).to_be_visible(
+            timeout=5000
+        )
+
         await browser.close()
+    off.shutdown()
 
 
 asyncio.run(main())

@@ -12,7 +12,7 @@ use leptos::prelude::*;
 
 use crate::i18n::{texts, unit_label};
 use crate::sync::{Status, Sync};
-use crate::{api, editor, settings, use_sync, util};
+use crate::{api, editor, scanner, settings, use_sync, util};
 
 const LIST_KEY: &str = "hol.list";
 const STORE_KEY: &str = "hol.store";
@@ -443,11 +443,10 @@ fn AddBar(list: ListId) -> impl IntoView {
             return;
         }
         let id = ItemId::new();
-        sync.apply(ItemOp::Create {
-            id,
-            name,
-            category: None,
-        });
+        let category = sync
+            .replica
+            .with_untracked(|r| hol_core::suggest::category(r.view(), &name));
+        sync.apply(ItemOp::Create { id, name, category });
         add(id);
     };
     let on_key = move |ev: leptos::ev::KeyboardEvent| match ev.key().as_str() {
@@ -462,8 +461,18 @@ fn AddBar(list: ListId) -> impl IntoView {
         _ => {}
     };
 
+    let scanning = RwSignal::new(false);
+
     view! {
         <div class="add-bar">
+            <button
+                class="icon scan"
+                title=t.scan
+                aria-label=t.scan
+                on:click=move |_| scanning.set(true)
+            >
+                "▥"
+            </button>
             <input
                 type="search"
                 placeholder=t.add_placeholder
@@ -504,5 +513,8 @@ fn AddBar(list: ListId) -> impl IntoView {
                 </ul>
             </Show>
         </div>
+        <Show when=move || scanning.get()>
+            <scanner::Scanner list open=scanning />
+        </Show>
     }
 }

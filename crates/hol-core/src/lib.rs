@@ -14,6 +14,7 @@ pub mod replica;
 pub mod schema;
 pub mod search;
 mod state;
+pub mod suggest;
 pub mod validate;
 mod view;
 

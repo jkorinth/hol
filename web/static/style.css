@@ -195,3 +195,40 @@ label > input, label > select, label > textarea { margin-top: 0.25rem; color: va
 .store-order ol { margin: 0; padding-left: 1.5rem; }
 .store-order li.unordered { color: var(--muted); }
 .store-order small { color: var(--muted); margin-right: 0.25rem; }
+
+/* Images */
+.hidden { display: none; }
+label.button {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  cursor: pointer;
+  margin: 0;
+}
+.photo { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.5rem; }
+.photo img { width: 6rem; height: 6rem; object-fit: cover; border-radius: var(--radius); background: var(--surface); }
+.photo-actions { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+.thumb {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--line);
+}
+span.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-weight: 600;
+}
+.entry .tap { flex-direction: row; align-items: center; gap: 0.75rem; padding-left: 0.6rem; }
+.entry .text { display: flex; flex-direction: column; }
+.done .thumb { opacity: 0.4; }
+.suggestions button { align-items: center; gap: 0.6rem; }
+.suggestions .thumb { width: 1.8rem; height: 1.8rem; }

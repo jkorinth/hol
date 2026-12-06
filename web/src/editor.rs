@@ -7,9 +7,11 @@
 use hol_core::search::fold;
 use hol_core::{CategoryId, EntryId, EntryOp, ItemOp, Quantity, Unit};
 use leptos::prelude::*;
+use leptos::task::spawn_local;
+use web_sys::HtmlInputElement;
 
 use crate::i18n::texts;
-use crate::{use_sync, util};
+use crate::{api, use_sync, util};
 
 #[derive(Clone, PartialEq)]
 struct Data {
@@ -81,14 +83,62 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
         }
     };
 
+    let uploading = RwSignal::new(false);
+
     move || {
         let d = data.get()?;
         let item_id = d.item.id;
         let entry_id = d.entry.id;
         let current_cat = d.item.category;
+        let image = d.item.image;
+        let on_file = move |ev: leptos::ev::Event| {
+            let input: HtmlInputElement = event_target(&ev);
+            let Some(file) = input.files().and_then(|f| f.get(0)) else {
+                return;
+            };
+            input.set_value("");
+            uploading.set(true);
+            spawn_local(async move {
+                match api::upload_image(file).await {
+                    Ok(id) => sync.apply(ItemOp::SetImage {
+                        id: item_id,
+                        image: Some(id),
+                    }),
+                    Err(api::ApiError::Server(msg)) => sync.error.set(Some(msg)),
+                    Err(_) => sync.error.set(Some(t.upload_failed.into())),
+                }
+                uploading.set(false);
+            });
+        };
         Some(view! {
             <div class="overlay" on:click=move |_| close()>
                 <div class="dialog" on:click=|ev| ev.stop_propagation()>
+                    <div class="photo">
+                        {image.map(|id| view! { <img src=api::image_url(id) alt="" /> })}
+                        <div class="photo-actions">
+                            <label class="button">
+                                {move || if uploading.get() { t.uploading } else { t.photo }}
+                                <input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    class="hidden"
+                                    on:change=on_file
+                                />
+                            </label>
+                            {image
+                                .is_some()
+                                .then(|| {
+                                    view! {
+                                        <button on:click=move |_| {
+                                            sync.apply(ItemOp::SetImage {
+                                                id: item_id,
+                                                image: None,
+                                            });
+                                        }>{t.remove_photo}</button>
+                                    }
+                                })}
+                        </div>
+                    </div>
                     <label>
                         {t.name}
                         <input

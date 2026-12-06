@@ -13,6 +13,8 @@ pub struct Config {
     pub bind: SocketAddr,
     /// `HOL_DATABASE`, default `data/hol.db`.
     pub database: PathBuf,
+    /// `HOL_IMAGE_DIR`, default `data/images`.
+    pub image_dir: PathBuf,
     /// `HOL_HTTPS`, default `true`: clients reach the server via HTTPS
     /// (usually through a reverse proxy). Enables `Secure` cookies and HSTS.
     /// Set to `false` only for plain HTTP inside a VPN.
@@ -35,11 +37,14 @@ impl Config {
             Ok("false" | "0") => false,
             Ok(other) => anyhow::bail!("HOL_HTTPS must be true or false, not {other:?}"),
         };
+        let image_dir = std::env::var_os("HOL_IMAGE_DIR")
+            .map_or_else(|| PathBuf::from("data/images"), PathBuf::from);
         let web_dir = std::env::var_os("HOL_WEB_DIR")
             .map_or_else(|| PathBuf::from("web/dist"), PathBuf::from);
         Ok(Self {
             bind,
             database,
+            image_dir,
             https,
             web_dir,
         })

@@ -1,0 +1,222 @@
+// SPDX-FileCopyrightText: The hol authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Item images.
+//!
+//! Uploads are never stored as sent. They are decoded with strict limits,
+//! oriented, scaled down and re-encoded as JPEG. This drops all metadata
+//! (EXIF, GPS position, camera serial numbers) and anything else a crafted
+//! file could carry.
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use hol_core::ImageId;
+use image::codecs::jpeg::JpegEncoder;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage};
+
+/// Largest accepted upload.
+pub const MAX_UPLOAD: usize = 15 * 1024 * 1024;
+/// Largest accepted image dimension, before scaling.
+const MAX_INPUT_DIM: u32 = 12_000;
+/// Memory the decoder may allocate.
+const MAX_ALLOC: u64 = 512 * 1024 * 1024;
+/// Stored images fit into this square.
+pub const MAX_DIM: u32 = 1024;
+const JPEG_QUALITY: u8 = 85;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ImageError {
+    #[error("unsupported image format, use JPEG, PNG or WebP")]
+    Unsupported,
+    #[error("image could not be read")]
+    Invalid,
+    #[error("image is too large")]
+    TooLarge,
+    #[error("storage error")]
+    Io(#[from] std::io::Error),
+}
+
+/// Validates, cleans and re-encodes an uploaded image. CPU-heavy: call from
+/// a blocking task.
+pub fn process(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
+    if bytes.len() > MAX_UPLOAD {
+        return Err(ImageError::TooLarge);
+    }
+    // The format comes from the content, never from a client-provided type.
+    let format = image::guess_format(bytes).map_err(|_| ImageError::Unsupported)?;
+    if !matches!(
+        format,
+        ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
+    ) {
+        return Err(ImageError::Unsupported);
+    }
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_INPUT_DIM);
+    limits.max_image_height = Some(MAX_INPUT_DIM);
+    limits.max_alloc = Some(MAX_ALLOC);
+    reader.limits(limits);
+
+    let mut decoder = reader.into_decoder().map_err(|e| match e {
+        image::ImageError::Limits(_) => ImageError::TooLarge,
+        _ => ImageError::Invalid,
+    })?;
+    let orientation = decoder.orientation().ok();
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| match e {
+        image::ImageError::Limits(_) => ImageError::TooLarge,
+        _ => ImageError::Invalid,
+    })?;
+    if let Some(o) = orientation {
+        img.apply_orientation(o);
+    }
+    if img.width() > MAX_DIM || img.height() > MAX_DIM {
+        img = img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Lanczos3);
+    }
+
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+        .encode_image(&flatten(&img))
+        .map_err(|_| ImageError::Invalid)?;
+    Ok(out)
+}
+
+/// Drops transparency by blending onto white, so transparent areas do not
+/// turn black in JPEG.
+fn flatten(img: &DynamicImage) -> RgbImage {
+    if !img.color().has_alpha() {
+        return img.to_rgb8();
+    }
+    let rgba = img.to_rgba8();
+    RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let p = rgba.get_pixel(x, y).0;
+        let a = u16::from(p[3]);
+        let blend = |c: u8| {
+            // Exact in u16: at most 255 * 255 + 255 * 255.
+            let v = (u16::from(c) * a + 255 * (255 - a)) / 255;
+            u8::try_from(v).unwrap_or(u8::MAX)
+        };
+        image::Rgb([blend(p[0]), blend(p[1]), blend(p[2])])
+    })
+}
+
+/// Image files on disk, one JPEG per [`ImageId`].
+#[derive(Clone, Debug)]
+pub struct Images {
+    dir: PathBuf,
+}
+
+impl Images {
+    pub fn open(dir: impl Into<PathBuf>) -> std::io::Result<Self> {
+        let dir = dir.into();
+        std::fs::create_dir_all(&dir)?;
+        Ok(Self { dir })
+    }
+
+    fn path(&self, id: ImageId) -> PathBuf {
+        // The ID is a UUID, so the file name cannot escape the directory.
+        self.dir.join(format!("{id}.jpg"))
+    }
+
+    /// Processes and stores an upload, returning its new ID.
+    pub async fn store(&self, bytes: bytes::Bytes) -> Result<ImageId, ImageError> {
+        let jpeg = tokio::task::spawn_blocking(move || process(&bytes))
+            .await
+            .map_err(|_| ImageError::Invalid)??;
+        let id = ImageId::new();
+        let path = self.path(id);
+        let tmp = path.with_extension("tmp");
+        tokio::fs::write(&tmp, jpeg).await?;
+        tokio::fs::rename(&tmp, &path).await?;
+        Ok(id)
+    }
+
+    /// The stored JPEG, if it exists.
+    pub async fn load(&self, id: ImageId) -> Result<Option<Vec<u8>>, ImageError> {
+        match tokio::fs::read(self.path(id)).await {
+            Ok(b) => Ok(Some(b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    #[must_use]
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{ImageEncoder, Rgba, RgbaImage};
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let img = RgbaImage::from_pixel(w, h, Rgba([200, 30, 30, 128]));
+        let mut out = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut out)
+            .write_image(img.as_raw(), w, h, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        out
+    }
+
+    fn jpeg_with_exif() -> Vec<u8> {
+        let img = RgbImage::from_pixel(64, 32, image::Rgb([10, 200, 10]));
+        let mut jpeg = Vec::new();
+        JpegEncoder::new(&mut jpeg).encode_image(&img).unwrap();
+        // Insert an APP1/Exif segment after SOI, as cameras do.
+        let payload = b"Exif\0\0GPS 52.52N 13.40E serial 123456";
+        let len = u16::try_from(payload.len() + 2).unwrap().to_be_bytes();
+        let mut out = jpeg[..2].to_vec();
+        out.extend_from_slice(&[0xFF, 0xE1, len[0], len[1]]);
+        out.extend_from_slice(payload);
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    fn contains(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+
+    #[test]
+    fn large_png_becomes_small_jpeg() {
+        let out = process(&png(3000, 1500)).unwrap();
+        assert_eq!(image::guess_format(&out).unwrap(), ImageFormat::Jpeg);
+        let img = image::load_from_memory(&out).unwrap();
+        assert_eq!((img.width(), img.height()), (1024, 512));
+        // Half-transparent red on white, not on black.
+        assert!(img.to_rgb8().get_pixel(10, 10).0[1] > 100);
+    }
+
+    #[test]
+    fn metadata_is_removed() {
+        let input = jpeg_with_exif();
+        assert!(contains(&input, b"GPS"));
+        let out = process(&input).unwrap();
+        assert!(!contains(&out, b"Exif"));
+        assert!(!contains(&out, b"GPS"));
+    }
+
+    #[test]
+    fn rejects_other_formats_and_garbage() {
+        assert!(matches!(
+            process(b"GIF89a\x01\x00\x01\x00"),
+            Err(ImageError::Unsupported)
+        ));
+        assert!(matches!(
+            process(b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
+            Err(ImageError::Unsupported)
+        ));
+        let mut broken = png(10, 10);
+        broken.truncate(40);
+        assert!(matches!(process(&broken), Err(ImageError::Invalid)));
+    }
+
+    #[test]
+    fn rejects_oversized_dimensions() {
+        assert!(matches!(
+            process(&png(MAX_INPUT_DIM + 1, 1)),
+            Err(ImageError::TooLarge)
+        ));
+    }
+}

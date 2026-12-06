@@ -7,12 +7,12 @@
 //! sent as `Authorization: Bearer <token>` or as the `hol_token` cookie.
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use std::path::PathBuf;
 
 use axum::http::header::{
-    AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, SET_COOKIE,
-    STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, REFERRER_POLICY,
+    SET_COOKIE, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
@@ -30,6 +30,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use crate::auth::{Auth, AuthError, Device, User};
+use crate::images::{ImageError, Images, MAX_UPLOAD};
 use crate::log::{Log, LoggedOp, SubmitError};
 
 const MAX_PAGE: i64 = 1000;
@@ -42,6 +43,7 @@ const COOKIE_MAX_AGE: u64 = 400 * 24 * 60 * 60;
 pub struct App {
     pub log: Log,
     pub auth: Auth,
+    pub images: Images,
     /// Clients use HTTPS: `Secure` cookies and HSTS.
     pub https: bool,
     /// Directory with the built web UI, served at `/`.
@@ -50,11 +52,12 @@ pub struct App {
 
 impl App {
     #[must_use]
-    pub fn new(log: Log, https: bool) -> Self {
+    pub fn new(log: Log, images: Images, https: bool) -> Self {
         let auth = Auth::new(log.pool().clone());
         Self {
             log,
             auth,
+            images,
             https,
             web_dir: None,
         }
@@ -88,6 +91,11 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/state", get(state))
         .route("/api/v1/ops", get(ops_since).post(submit))
         .route("/api/v1/ws", get(ws))
+        .route(
+            "/api/v1/images",
+            post(upload_image).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
+        .route("/api/v1/images/{id}", get(image))
         .route_layer(middleware::from_fn_with_state(app.clone(), require_auth));
     let https = app.https;
     let web_dir = app.web_dir.clone();
@@ -100,7 +108,7 @@ pub fn router(app: App) -> Router {
             axum::routing::any(|| async { error(StatusCode::NOT_FOUND, "not found") }),
         )
         .with_state(app)
-        .layer(SetResponseHeaderLayer::overriding(
+        .layer(SetResponseHeaderLayer::if_not_present(
             CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ));
@@ -248,6 +256,34 @@ async fn logout(State(app): State<App>, Extension(Token(token)): Extension<Token
     res.headers_mut()
         .insert(SET_COOKIE, session_cookie("", 0, app.https));
     res
+}
+
+async fn upload_image(State(app): State<App>, body: bytes::Bytes) -> Response {
+    match app.images.store(body).await {
+        Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
+        Err(ImageError::Io(e)) => internal(&e),
+        Err(e @ ImageError::TooLarge) => error(StatusCode::PAYLOAD_TOO_LARGE, &e.to_string()),
+        Err(e) => error(StatusCode::UNSUPPORTED_MEDIA_TYPE, &e.to_string()),
+    }
+}
+
+async fn image(State(app): State<App>, Path(id): Path<Uuid>) -> Response {
+    match app.images.load(hol_core::ImageId(id)).await {
+        Ok(Some(jpeg)) => (
+            [
+                (CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),
+                // Images never change; a new picture gets a new ID.
+                (
+                    CACHE_CONTROL,
+                    HeaderValue::from_static("private, max-age=31536000, immutable"),
+                ),
+            ],
+            jpeg,
+        )
+            .into_response(),
+        Ok(None) => error(StatusCode::NOT_FOUND, "image not found"),
+        Err(e) => internal(&e),
+    }
 }
 
 async fn me(Extension(user): Extension<User>) -> Json<User> {

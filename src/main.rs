@@ -6,6 +6,7 @@ use std::io::{BufRead, IsTerminal};
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use hol::auth::Auth;
+use hol::images::Images;
 use hol::{App, Config, Log, api, db};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -72,7 +73,9 @@ async fn main() -> anyhow::Result<()> {
 
 async fn serve(config: Config) -> anyhow::Result<()> {
     let log = Log::load(db::open(&config.database).await?, hol::log::SNAPSHOT_EVERY).await?;
-    let mut app = App::new(log, config.https);
+    let images = Images::open(&config.image_dir)
+        .with_context(|| format!("opening {}", config.image_dir.display()))?;
+    let mut app = App::new(log, images, config.https);
     if config.web_dir.join("index.html").is_file() {
         tracing::info!(dir = %config.web_dir.display(), "serving web UI");
         app = app.with_web_dir(config.web_dir);

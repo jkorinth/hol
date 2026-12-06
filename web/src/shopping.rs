@@ -5,12 +5,14 @@
 //! shopping list.
 
 use hol_core::search::{fold, search};
-use hol_core::{EntryId, EntryOp, ItemId, ItemOp, ListId, ListOp, State, StoreId, list_view};
+use hol_core::{
+    EntryId, EntryOp, ImageId, ItemId, ItemOp, ListId, ListOp, State, StoreId, list_view,
+};
 use leptos::prelude::*;
 
 use crate::i18n::{texts, unit_label};
 use crate::sync::{Status, Sync};
-use crate::{editor, settings, use_sync, util};
+use crate::{api, editor, settings, use_sync, util};
 
 const LIST_KEY: &str = "hol.list";
 const STORE_KEY: &str = "hol.store";
@@ -217,6 +219,7 @@ struct Row {
     id: EntryId,
     name: String,
     sub: String,
+    image: Option<ImageId>,
 }
 
 fn row(state: &State, id: EntryId) -> Option<Row> {
@@ -238,6 +241,7 @@ fn row(state: &State, id: EntryId) -> Option<Row> {
         id,
         name: item.name.clone(),
         sub: sub.join(" · "),
+        image: item.image,
     })
 }
 
@@ -354,8 +358,11 @@ fn EntryRow(
     view! {
         <li class="entry">
             <button class="tap" on:click=move |_| on_tap.run(())>
-                <span class="name">{row.name}</span>
-                <span class="sub">{row.sub}</span>
+                <Thumb image=row.image name=row.name.clone() />
+                <span class="text">
+                    <span class="name">{row.name}</span>
+                    <span class="sub">{row.sub}</span>
+                </span>
             </button>
             <button class="icon edit" aria-label="…" on:click=move |_| editing.set(Some(id))>
                 "⋯"
@@ -364,11 +371,29 @@ fn EntryRow(
     }
 }
 
+/// A small item photo, or the item's initial in a placeholder of the same
+/// size.
+#[component]
+fn Thumb(image: Option<ImageId>, name: String) -> impl IntoView {
+    if let Some(id) = image {
+        return view! { <img class="thumb" src=api::image_url(id) alt="" loading="lazy" /> }
+            .into_any();
+    }
+    let initial: String = name
+        .chars()
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .collect();
+    view! { <span class="thumb" aria-hidden="true">{initial}</span> }.into_any()
+}
+
 #[derive(Clone, PartialEq)]
 struct Hit {
     id: ItemId,
     name: String,
     on_list: bool,
+    image: Option<ImageId>,
 }
 
 /// The main input: fuzzy search over all items, Enter adds the best match,
@@ -388,6 +413,7 @@ fn AddBar(list: ListId) -> impl IntoView {
                 .map(|id| Hit {
                     id,
                     name: state.items[&id].name.clone(),
+                    image: state.items[&id].image,
                     on_list: state
                         .entries
                         .values()
@@ -457,7 +483,8 @@ fn AddBar(list: ListId) -> impl IntoView {
                                 view! {
                                     <li>
                                         <button on:click=move |_| add(id) class:on-list=h.on_list>
-                                            {h.name}
+                                            <Thumb image=h.image name=h.name.clone() />
+                                            <span class="grow">{h.name}</span>
                                             {h.on_list.then(|| view! { <small>{t.on_list}</small> })}
                                         </button>
                                     </li>

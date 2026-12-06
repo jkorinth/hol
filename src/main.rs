@@ -72,7 +72,14 @@ async fn main() -> anyhow::Result<()> {
 
 async fn serve(config: Config) -> anyhow::Result<()> {
     let log = Log::load(db::open(&config.database).await?, hol::log::SNAPSHOT_EVERY).await?;
-    let app = api::router(App::new(log, config.https)).layer(TraceLayer::new_for_http());
+    let mut app = App::new(log, config.https);
+    if config.web_dir.join("index.html").is_file() {
+        tracing::info!(dir = %config.web_dir.display(), "serving web UI");
+        app = app.with_web_dir(config.web_dir);
+    } else {
+        tracing::warn!(dir = %config.web_dir.display(), "no web UI found, serving API only");
+    }
+    let app = api::router(app).layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await

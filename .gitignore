@@ -1,6 +1,7 @@
 # Build output
 /target/
 /dist/
+/web/dist/
 
 # Local configuration and secrets
 .env

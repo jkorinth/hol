@@ -12,7 +12,7 @@ rust-version.workspace = true
 publish = false
 
 [workspace]
-members = ["crates/hol-core"]
+members = ["crates/hol-core", "web"]
 
 [workspace.package]
 edition = "2024"
@@ -49,7 +49,8 @@ sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "sync", "net"] }
-tower-http = { version = "0.7.1", features = ["trace"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["trace", "fs", "set-header"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["serde", "v7"] }
@@ -57,7 +58,6 @@ uuid = { version = "1.29.3", features = ["serde", "v7"] }
 [dev-dependencies]
 http-body-util = "0.1.5"
 tokio-tungstenite = "0.30.0"
-tower = { version = "0.5.3", features = ["util"] }
 
 # Password hashing is unbearably slow unoptimized, also in tests.
 [profile.dev.package.argon2]
@@ -65,3 +65,11 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Size-optimized release build of the web UI (web/build.sh --release).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

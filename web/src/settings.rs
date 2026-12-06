@@ -1,0 +1,251 @@
+// SPDX-FileCopyrightText: The hol authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Managing lists, categories and stores, including the category order that
+//! makes a store's walking order.
+
+use hol_core::search::fold;
+use hol_core::{CategoryId, CategoryOp, ListId, ListOp, Op, StoreId, StoreOp};
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+
+use crate::i18n::texts;
+use crate::{api, use_sync, util};
+
+#[component]
+pub fn Settings(open: RwSignal<bool>, #[prop(into)] on_logout: Callback<()>) -> impl IntoView {
+    let t = texts();
+    let sync = use_sync();
+
+    let lists = Memo::new(move |_| {
+        sync.replica.with(|r| {
+            let mut v: Vec<_> = r
+                .view()
+                .lists
+                .values()
+                .map(|l| (l.id, l.name.clone()))
+                .collect();
+            v.sort_by_key(|(_, n)| fold(n));
+            v
+        })
+    });
+    let categories = Memo::new(move |_| {
+        sync.replica.with(|r| {
+            let mut v: Vec<_> = r
+                .view()
+                .categories
+                .values()
+                .map(|c| (c.id, c.name.clone()))
+                .collect();
+            v.sort_by_key(|(_, n)| fold(n));
+            v
+        })
+    });
+    let stores = Memo::new(move |_| {
+        sync.replica.with(|r| {
+            let mut v: Vec<_> = r
+                .view()
+                .stores
+                .values()
+                .map(|s| (s.id, s.name.clone()))
+                .collect();
+            v.sort_by_key(|(_, n)| fold(n));
+            v
+        })
+    });
+
+    let logout = move |_| {
+        spawn_local(async move {
+            let _ = api::logout().await;
+            on_logout.run(());
+        });
+    };
+
+    view! {
+        <div class="overlay" on:click=move |_| open.set(false)>
+            <div class="dialog settings" on:click=|ev| ev.stop_propagation()>
+                <h2>{t.lists}</h2>
+                <NamedList
+                    items=Signal::derive(move || {
+                        lists.get().into_iter().map(|(id, n)| (id.0, n)).collect()
+                    })
+                    rename=|id, name| ListOp::Rename { id: ListId(id), name }.into()
+                    delete=|id| ListOp::Delete { id: ListId(id) }.into()
+                    create=|name| ListOp::Create { id: ListId::new(), name }.into()
+                    placeholder=t.new_list
+                />
+                <h2>{t.categories}</h2>
+                <NamedList
+                    items=Signal::derive(move || {
+                        categories.get().into_iter().map(|(id, n)| (id.0, n)).collect()
+                    })
+                    rename=|id, name| CategoryOp::Rename { id: CategoryId(id), name }.into()
+                    delete=|id| CategoryOp::Delete { id: CategoryId(id) }.into()
+                    create=|name| CategoryOp::Create { id: CategoryId::new(), name }.into()
+                    placeholder=t.new_category
+                />
+                <h2>{t.stores}</h2>
+                <NamedList
+                    items=Signal::derive(move || {
+                        stores.get().into_iter().map(|(id, n)| (id.0, n)).collect()
+                    })
+                    rename=|id, name| StoreOp::Rename { id: StoreId(id), name }.into()
+                    delete=|id| StoreOp::Delete { id: StoreId(id) }.into()
+                    create=|name| StoreOp::Create { id: StoreId::new(), name }.into()
+                    placeholder=t.new_store
+                />
+                {move || {
+                    stores
+                        .get()
+                        .into_iter()
+                        .map(|(id, name)| view! { <StoreOrder id name /> })
+                        .collect_view()
+                }}
+                <div class="actions">
+                    <button on:click=logout>{t.log_out}</button>
+                    <button class="primary" on:click=move |_| open.set(false)>
+                        {t.close}
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+/// Editable names with delete buttons and an input to add one.
+#[component]
+fn NamedList(
+    #[prop(into)] items: Signal<Vec<(uuid::Uuid, String)>>,
+    rename: fn(uuid::Uuid, String) -> Op,
+    delete: fn(uuid::Uuid) -> Op,
+    create: fn(String) -> Op,
+    placeholder: &'static str,
+) -> impl IntoView {
+    let t = texts();
+    let sync = use_sync();
+    let new_name = RwSignal::new(String::new());
+    let add = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let name = new_name.get_untracked().trim().to_owned();
+        if !name.is_empty() {
+            sync.apply(create(name));
+            new_name.set(String::new());
+        }
+    };
+    view! {
+        <ul class="named">
+            {move || {
+                items
+                    .get()
+                    .into_iter()
+                    .map(|(id, name)| {
+                        view! {
+                            <li>
+                                <input
+                                    type="text"
+                                    prop:value=name
+                                    on:change=move |ev| sync.apply(rename(id, event_target_value(&ev)))
+                                />
+                                <button
+                                    class="icon danger"
+                                    title=t.delete
+                                    aria-label=t.delete
+                                    on:click=move |_| {
+                                        if util::confirm(t.confirm_delete) {
+                                            sync.apply(delete(id));
+                                        }
+                                    }
+                                >
+                                    "✕"
+                                </button>
+                            </li>
+                        }
+                    })
+                    .collect_view()
+            }}
+        </ul>
+        <form class="add-named" on:submit=add>
+            <input type="text" placeholder=placeholder bind:value=new_name />
+            <button type="submit">"+"</button>
+        </form>
+    }
+}
+
+/// Categories of a store in walking order, moved with up/down buttons.
+/// Categories the store does not order yet are listed after the ordered ones.
+#[component]
+fn StoreOrder(id: StoreId, name: String) -> impl IntoView {
+    let t = texts();
+    let sync = use_sync();
+    let order = Memo::new(move |_| {
+        sync.replica.with(|r| {
+            let state = r.view();
+            let Some(store) = state.stores.get(&id) else {
+                return Vec::new();
+            };
+            let mut v: Vec<(CategoryId, String, bool)> = store
+                .category_order
+                .iter()
+                .filter_map(|c| state.categories.get(c))
+                .map(|c| (c.id, c.name.clone(), true))
+                .collect();
+            let mut rest: Vec<_> = state
+                .categories
+                .values()
+                .filter(|c| !store.category_order.contains(&c.id))
+                .map(|c| (c.id, c.name.clone(), false))
+                .collect();
+            rest.sort_by_key(|(_, n, _)| fold(n));
+            v.extend(rest);
+            v
+        })
+    });
+    let swap = move |i: usize, j: usize| {
+        let mut ids: Vec<CategoryId> = order.get_untracked().iter().map(|(c, _, _)| *c).collect();
+        if i < ids.len() && j < ids.len() {
+            ids.swap(i, j);
+            sync.apply(StoreOp::SetCategoryOrder { id, order: ids });
+        }
+    };
+    view! {
+        <details class="store-order">
+            <summary>{name} " – " {t.order}</summary>
+            <ol>
+                {move || {
+                    let items = order.get();
+                    let n = items.len();
+                    items
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (_, name, ordered))| {
+                            view! {
+                                <li class:unordered=!ordered>
+                                    <span class="grow">{name}</span>
+                                    {(!ordered).then(|| view! { <small>{t.not_ordered}</small> })}
+                                    <button
+                                        class="icon"
+                                        title=t.up
+                                        aria-label=t.up
+                                        disabled=i == 0
+                                        on:click=move |_| swap(i, i - 1)
+                                    >
+                                        "↑"
+                                    </button>
+                                    <button
+                                        class="icon"
+                                        title=t.down
+                                        aria-label=t.down
+                                        disabled=i + 1 == n
+                                        on:click=move |_| swap(i, i + 1)
+                                    >
+                                        "↓"
+                                    </button>
+                                </li>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </ol>
+        </details>
+    }
+}

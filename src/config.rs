@@ -17,6 +17,9 @@ pub struct Config {
     /// (usually through a reverse proxy). Enables `Secure` cookies and HSTS.
     /// Set to `false` only for plain HTTP inside a VPN.
     pub https: bool,
+    /// `HOL_WEB_DIR`, default `web/dist`: the built web UI. Not served if
+    /// the directory does not exist.
+    pub web_dir: PathBuf,
 }
 
 impl Config {
@@ -32,10 +35,13 @@ impl Config {
             Ok("false" | "0") => false,
             Ok(other) => anyhow::bail!("HOL_HTTPS must be true or false, not {other:?}"),
         };
+        let web_dir = std::env::var_os("HOL_WEB_DIR")
+            .map_or_else(|| PathBuf::from("web/dist"), PathBuf::from);
         Ok(Self {
             bind,
             database,
             https,
+            web_dir,
         })
     }
 }

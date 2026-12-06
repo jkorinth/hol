@@ -340,3 +340,39 @@ async fn hsts_only_with_https() {
         );
     }
 }
+
+#[tokio::test]
+async fn serves_web_ui_with_security_headers() {
+    let dir = std::env::temp_dir().join(format!("hol-web-{}", OpId::new()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html><title>hol</title>").unwrap();
+    std::fs::write(dir.join("app.js"), "export {};").unwrap();
+    let app = App::new(Log::in_memory().await.unwrap(), true).with_web_dir(dir.clone());
+    let router = api::router(app);
+
+    for (uri, expect) in [
+        ("/", "<title>"),
+        ("/lists/123", "<title>"),
+        ("/app.js", "export"),
+    ] {
+        let res = router.clone().oneshot(get(uri)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{uri}");
+        let h = res.headers();
+        assert!(
+            h["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("default-src 'none'")
+        );
+        assert_eq!(h["x-content-type-options"], "nosniff");
+        assert_eq!(h["cache-control"], "no-cache");
+        assert!(h.contains_key("strict-transport-security"));
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        assert!(String::from_utf8_lossy(&body).contains(expect), "{uri}");
+    }
+
+    let res = router.clone().oneshot(get("/api/v1/nope")).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    assert_eq!(res.headers()["cache-control"], "no-store");
+    std::fs::remove_dir_all(dir).unwrap();
+}

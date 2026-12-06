@@ -10,14 +10,17 @@
 mod id;
 mod model;
 mod op;
+pub mod replica;
 pub mod schema;
+pub mod search;
 mod state;
 pub mod validate;
 mod view;
 
 pub use id::{CategoryId, EntryId, ImageId, ItemId, ListId, OpId, StoreId};
 pub use model::{Category, Entry, Item, List, Quantity, Store, Timestamp, Unit};
-pub use op::{CategoryOp, EntryOp, Envelope, ItemOp, ListOp, Op, StoreOp};
+pub use op::{CategoryOp, EntryOp, Envelope, ItemOp, ListOp, LoggedOp, Op, StoreOp};
+pub use replica::{LocalError, Received, Replica};
 pub use schema::{OP_VERSION, STATE_VERSION, SchemaError};
 pub use state::{ApplyError, State};
 pub use validate::ValidationError;

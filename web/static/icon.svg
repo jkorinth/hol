@@ -1,0 +1,8 @@
+<!-- SPDX-FileCopyrightText: The hol authors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#2f7d4f"/>
+  <path d="M14 22h6l6 22h20l5-16H23" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="28" cy="50" r="3" fill="#fff"/>
+  <circle cx="44" cy="50" r="3" fill="#fff"/>
+</svg>

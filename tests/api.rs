@@ -496,8 +496,8 @@ async fn barcode_lookup_and_image_import() {
     let base = mock_off().await;
     let mut app = test_app().await;
     let log = app.log.clone();
-    let state =
-        App::new(log, temp_images(), false).with_lookup(hol::lookup::Lookup::new(&base).unwrap());
+    let state = App::new(log, temp_images(), false)
+        .with_lookup(hol::lookup::Lookup::new(&base, None).unwrap());
     state.auth.add_user("carol", PASSWORD).await.unwrap();
     let (_, token) = state.auth.login("carol", PASSWORD, "test").await.unwrap();
     app.router = api::router(state);
@@ -544,4 +544,189 @@ async fn lookup_disabled() {
     let app = test_app().await;
     let (status, _) = app.call(get("/api/v1/lookup/4000000000017")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+/// Stand-ins for Open Food Facts search and the Wikipedia/Commons APIs.
+async fn mock_sources() -> String {
+    use axum::extract::Query;
+    use axum::routing::get;
+    use std::collections::HashMap;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let img = format!("{base}/img/front.png");
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(640, 480, image::Rgb([90, 160, 60]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    let (i1, i2, i3) = (img.clone(), img.clone(), img.clone());
+    let router = axum::Router::new()
+        .route(
+            "/api/v2/product/{code}",
+            get(move || {
+                let img = i1.clone();
+                async move {
+                    axum::Json(serde_json::json!({"status": 1, "product": {
+                        "product_name": "Whole milk", "product_name_de": "Vollmilch",
+                        "brands": "Testhof", "quantity": "1 l", "image_front_url": img,
+                    }}))
+                }
+            }),
+        )
+        .route(
+            "/cgi/search.pl",
+            get(move || {
+                let img = i2.clone();
+                async move {
+                    axum::Json(serde_json::json!({"products": [
+                        {"code": "4000000000017", "product_name_de": "Vollmilch",
+                         "brands": "Testhof", "quantity": "1 l", "image_front_small_url": img},
+                        {"code": "4000000000024", "product_name": "No image"},
+                        {"code": "x", "product_name": "Bad code", "image_front_small_url": img},
+                    ]}))
+                }
+            }),
+        )
+        .route(
+            "/de/w/api.php",
+            get(move |Query(q): Query<HashMap<String, String>>| {
+                let img = i3.clone();
+                async move {
+                    if q.get("prop").map(String::as_str) == Some("pageimages") {
+                        axum::Json(serde_json::json!({"query": {"pages": [
+                            {"title": "Pastinake", "index": 1, "pageimage": "Pastinake.jpg",
+                             "thumbnail": {"source": img}},
+                            {"title": "No image", "index": 2},
+                        ]}}))
+                    } else {
+                        axum::Json(serde_json::json!({"query": {"pages": [
+                            {"title": "File:Pastinake.jpg", "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg",
+                                "descriptionurl": "https://commons.wikimedia.org/wiki/File:Pastinake.jpg",
+                                "extmetadata": {
+                                    "Artist": {"value": "<a href=\"//x\">Jane Doe</a>"},
+                                    "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                },
+                            }]},
+                        ]}}))
+                    }
+                }
+            }),
+        )
+        .route(
+            "/commons/w/api.php",
+            get({
+                let img = img.clone();
+                move || {
+                    let img = img.clone();
+                    async move {
+                        axum::Json(serde_json::json!({"query": {"pages": [
+                            {"title": "File:Pastinaken_Markt.jpg", "index": 1,
+                             "imageinfo": [{"thumburl": img, "mime": "image/jpeg"}]},
+                            {"title": "File:Pastinake.svg", "index": 2,
+                             "imageinfo": [{"thumburl": img, "mime": "image/svg+xml"}]},
+                            {"title": "File:Evil.jpg", "index": 3, "imageinfo": [{
+                                "thumburl": "https://169.254.169.254/x.jpg",
+                                "mime": "image/jpeg"}]},
+                        ]}}))
+                    }
+                }
+            }),
+        )
+        .route("/img/front.png", get(move || async move { png.clone() }));
+    tokio::spawn(axum::serve(listener, router).into_future());
+    base
+}
+
+#[tokio::test]
+async fn image_search_thumbs_import_and_attribution() {
+    let base = mock_sources().await;
+    let mut app = test_app().await;
+    let state = App::new(app.log.clone(), temp_images(), false)
+        .with_lookup(hol::lookup::Lookup::new(&base, None).unwrap())
+        .with_wikimedia(
+            hol::wikimedia::Wikimedia::new(
+                &format!("{base}/{{lang}}"),
+                &format!("{base}/commons/"),
+                Some("admin@example.org"),
+            )
+            .unwrap(),
+        );
+    state.auth.add_user("carol", PASSWORD).await.unwrap();
+    let (_, token) = state.auth.login("carol", PASSWORD, "test").await.unwrap();
+    app.router = api::router(state);
+    app.token = token;
+
+    let (status, body) = app
+        .call(get("/api/v1/image-search?q=Pastinake&lang=de"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let c = body["candidates"].as_array().unwrap();
+    let summary: Vec<(String, String)> = c
+        .iter()
+        .map(|c| {
+            (
+                c["source"].as_str().unwrap().to_owned(),
+                c["title"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("Wikipedia".into(), "Pastinake".into()),
+            ("Open Food Facts".into(), "Vollmilch".into()),
+            ("Wikimedia Commons".into(), "Pastinaken Markt".into()),
+        ]
+    );
+    assert_eq!(c[1]["subtitle"], "Testhof · 1 l");
+
+    for candidate in c {
+        let token = candidate["token"].as_str().unwrap();
+        let mut req = get(&format!("/api/v1/image-search/{token}/thumb"));
+        req.headers_mut().insert(
+            "authorization",
+            format!("Bearer {}", app.token).parse().unwrap(),
+        );
+        let res = app.router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert!(img.width() <= 256 && img.height() <= 256);
+    }
+
+    let import = |token: &str| {
+        Request::post(format!("/api/v1/image-search/{token}?lang=de"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let (status, body) = app.call(import(c[0]["token"].as_str().unwrap())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, source) = app
+        .call(get(&format!(
+            "/api/v1/images/{}/source",
+            body["id"].as_str().unwrap()
+        )))
+        .await;
+    assert_eq!(source["source"], "Wikimedia Commons");
+    assert_eq!(source["author"], "Jane Doe");
+    assert_eq!(source["license"], "CC BY-SA 4.0");
+
+    let (status, body) = app.call(import(c[1]["token"].as_str().unwrap())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["barcode"], "4000000000017");
+    assert_eq!(body["details"], "Testhof · 1 l");
+    let (_, source) = app
+        .call(get(&format!(
+            "/api/v1/images/{}/source",
+            body["id"].as_str().unwrap()
+        )))
+        .await;
+    assert_eq!(source["source"], "Open Food Facts");
+
+    let (status, _) = app.call(import(&OpId::new().to_string())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = app.call(get("/api/v1/image-search?q=%20")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

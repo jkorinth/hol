@@ -8,6 +8,7 @@ use clap::{Parser, Subcommand};
 use hol::auth::Auth;
 use hol::images::Images;
 use hol::lookup::Lookup;
+use hol::wikimedia::Wikimedia;
 use hol::{App, Config, Log, api, db};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -79,7 +80,16 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let mut app = App::new(log, images, config.https);
     if let Some(url) = &config.open_food_facts {
         tracing::info!(%url, "product lookup enabled");
-        app = app.with_lookup(Lookup::new(url).context("HOL_OPEN_FOOD_FACTS_URL")?);
+        app = app.with_lookup(
+            Lookup::new(url, config.contact.as_deref()).context("HOL_OPEN_FOOD_FACTS_URL")?,
+        );
+    }
+    if let Some((wikipedia, commons)) = &config.wikimedia {
+        tracing::info!(%wikipedia, %commons, "wikimedia image search enabled");
+        app = app.with_wikimedia(
+            Wikimedia::new(wikipedia, commons, config.contact.as_deref())
+                .context("HOL_WIKIPEDIA_URL / HOL_COMMONS_URL")?,
+        );
     }
     if config.web_dir.join("index.html").is_file() {
         tracing::info!(dir = %config.web_dir.display(), "serving web UI");

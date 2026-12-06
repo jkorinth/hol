@@ -8,8 +8,10 @@ password in E2E_PASSWORD. Environment:
     HOL_E2E_URL      server URL (default http://127.0.0.1:8080/)
     HOL_E2E_CHROME   Chrome binary (default /usr/bin/google-chrome)
     HOL_E2E_SHOTS    directory for screenshots (optional)
-    HOL_E2E_OFF_PORT port for the fake product database (default 8098); start
-                     the server with HOL_OPEN_FOOD_FACTS_URL pointing to it
+    HOL_E2E_OFF_PORT port for the fake external sources (default 8098); start
+                     the server with HOL_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8098,
+                     HOL_WIKIPEDIA_URL=http://127.0.0.1:8098/{lang} and
+                     HOL_COMMONS_URL=http://127.0.0.1:8098/commons/
 
 Run: pip install playwright && python3 web/e2e/smoke.py
 """
@@ -22,6 +24,7 @@ import sys
 import threading
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
@@ -52,11 +55,40 @@ def png(width, height, rgb):
     )
 
 
-class FakeProductDatabase(BaseHTTPRequestHandler):
-    """Answers like Open Food Facts for one product."""
+class FakeSources(BaseHTTPRequestHandler):
+    """Answers like Open Food Facts, Wikipedia and Wikimedia Commons."""
 
     def do_GET(self):
-        if self.path.startswith("/api/v2/product/4000000000017"):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        image = f"http://127.0.0.1:{OFF_PORT}/front.png"
+        if url.path == "/de/w/api.php" and query.get("prop") == ["pageimages"]:
+            body = json.dumps({"query": {"pages": [{
+                "title": "Pastinake", "index": 1, "pageimage": "Pastinake.jpg",
+                "thumbnail": {"source": image},
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/de/w/api.php":
+            body = json.dumps({"query": {"pages": [{
+                "title": "File:Pastinake.jpg", "imageinfo": [{
+                    "thumburl": image, "mime": "image/jpeg",
+                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:Pastinake.jpg",
+                    "extmetadata": {
+                        "Artist": {"value": "<a href='//x'>Jane Doe</a>"},
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                    },
+                }],
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/commons/w/api.php":
+            body = json.dumps({"query": {"pages": [{
+                "title": "File:Pastinaken_Markt.jpg", "index": 1,
+                "imageinfo": [{"thumburl": image, "mime": "image/jpeg"}],
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/cgi/search.pl":
+            body, kind = b'{"products": []}', "application/json"
+        elif self.path.startswith("/api/v2/product/4000000000017"):
             body = json.dumps(
                 {
                     "status": 1,
@@ -89,6 +121,16 @@ class FakeProductDatabase(BaseHTTPRequestHandler):
 
 async def loaded(img):
     return await img.evaluate("i => i.complete && i.naturalWidth > 0")
+
+
+async def eventually(check, timeout=10.0):
+    """Polls an async check. Playwright's wait_for_function would evaluate a
+    string, which our CSP forbids."""
+    for _ in range(int(timeout * 10)):
+        if await check():
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError("condition not met in time")
 
 
 async def shot(page, name):
@@ -143,7 +185,7 @@ async def groups(page):
 
 
 async def main():
-    off = ThreadingHTTPServer(("127.0.0.1", OFF_PORT), FakeProductDatabase)
+    off = ThreadingHTTPServer(("127.0.0.1", OFF_PORT), FakeSources)
     threading.Thread(target=off.serve_forever, daemon=True).start()
     async with async_playwright() as p:
         browser = await p.chromium.launch(
@@ -196,11 +238,11 @@ async def main():
         )
         photo = a.locator(".dialog .photo img")
         await expect(photo).to_be_visible(timeout=10000)
-        await a.wait_for_function("document.querySelector('.dialog .photo img').naturalWidth === 1024")
+        await eventually(lambda: photo.evaluate("i => i.naturalWidth === 1024"))
         await a.get_by_role("button", name="Schließen").click()
         thumb = a.locator(".entry", has_text="Äpfel").locator("img.thumb")
         await expect(thumb).to_be_visible()
-        assert await loaded(thumb)
+        await eventually(lambda: loaded(thumb))
 
         # One tap puts an item into the cart.
         await a.locator(".entry .tap", has_text="Milch").click()
@@ -258,7 +300,7 @@ async def main():
         milk = a.locator(".group", has_text="Kühlregal").locator(".entry", has_text="Vollmilch")
         await expect(milk).to_be_visible()
         await expect(milk.locator("img.thumb")).to_be_visible(timeout=10000)
-        assert await loaded(milk.locator("img.thumb"))
+        await eventually(lambda: loaded(milk.locator("img.thumb")))
 
         # Scanning it again adds the existing item instead of a new one.
         await a.locator(".entry .tap", has_text="Vollmilch").click()
@@ -279,6 +321,24 @@ async def main():
         await expect(b.locator(".entry .name", has_text="Hausmarke Senf")).to_be_visible(
             timeout=5000
         )
+
+        # Image search for an unpackaged item, with attribution.
+        await add(a, "Pastinake")
+        await a.locator(".entry", has_text="Pastinake").locator(".edit").click()
+        await a.get_by_role("button", name="Bild suchen…").click()
+        candidates = a.locator(".candidates button")
+        await expect(candidates).to_have_count(2)
+        await expect(candidates.first).to_contain_text("Wikipedia")
+        for img in await a.locator(".candidates img").all():
+            await eventually(lambda img=img: loaded(img))
+        await shot(a, "6-image-search")
+        await candidates.first.click()
+        await expect(a.locator(".dialog .photo img")).to_be_visible(timeout=10000)
+        await expect(a.locator(".credit")).to_contain_text(
+            "Bild: Wikimedia Commons · Jane Doe · CC BY-SA 4.0"
+        )
+        await shot(a, "7-credit")
+        await a.get_by_role("button", name="Schließen").click()
 
         await browser.close()
     off.shutdown()

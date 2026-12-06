@@ -147,6 +147,63 @@ pub async fn import_image(barcode: &str, lang: &str) -> Result<ImageId, ApiError
     Ok(up.id)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Candidate {
+    pub token: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SearchResult {
+    pub candidates: Vec<Candidate>,
+    pub limited: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Imported {
+    pub id: ImageId,
+    pub barcode: Option<String>,
+    pub details: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Source {
+    /// E.g. "Wikimedia Commons".
+    #[serde(rename = "source")]
+    pub name: String,
+    pub author: Option<String>,
+    pub license: Option<String>,
+    pub url: Option<String>,
+}
+
+fn encode(s: &str) -> String {
+    js_sys::encode_uri_component(s).into()
+}
+
+/// Searches images in the product database and on Wikimedia, via the
+/// server.
+pub async fn search_images(query: &str, lang: &str) -> Result<SearchResult, ApiError> {
+    let url = format!("/api/v1/image-search?q={}&lang={lang}", encode(query));
+    json(check(Request::get(&url).send().await).await?).await
+}
+
+pub fn candidate_thumb_url(token: &str) -> String {
+    format!("/api/v1/image-search/{}/thumb", encode(token))
+}
+
+pub async fn import_candidate(token: &str, lang: &str) -> Result<Imported, ApiError> {
+    let url = format!("/api/v1/image-search/{}?lang={lang}", encode(token));
+    json(check(Request::post(&url).send().await).await?).await
+}
+
+/// Attribution of an imported image; `None` for own photos.
+pub async fn image_source(id: ImageId) -> Result<Option<Source>, ApiError> {
+    let url = format!("/api/v1/images/{id}/source");
+    json(check(Request::get(&url).send().await).await?).await
+}
+
 /// URL of a stored image.
 pub fn image_url(id: ImageId) -> String {
     format!("/api/v1/images/{id}")

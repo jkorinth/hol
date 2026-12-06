@@ -264,3 +264,10 @@ span.thumb {
 .candidates img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--line); }
 .candidates .title { font-size: 0.85rem; line-height: 1.2; }
 .candidates .sub, .candidates .source { color: var(--muted); font-size: 0.7rem; }
+
+/* Image credits */
+.credits { margin: 1.25rem 0 0.5rem; }
+.credits summary { cursor: pointer; font-weight: 600; }
+.credit-row { display: flex; gap: 0.75rem; align-items: flex-start; margin: 0.6rem 0; }
+.credit-row img { width: 3rem; height: 3rem; object-fit: cover; border-radius: 8px; flex: none; }
+.credit-row .credit { margin: 0.1rem 0 0; }

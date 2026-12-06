@@ -101,6 +101,7 @@ pub fn Settings(open: RwSignal<bool>, #[prop(into)] on_logout: Callback<()>) -> 
                         .map(|(id, name)| view! { <StoreOrder id name /> })
                         .collect_view()
                 }}
+                <ImageCredits />
                 <div class="actions">
                     <button on:click=logout>{t.log_out}</button>
                     <button class="primary" on:click=move |_| open.set(false)>
@@ -246,6 +247,48 @@ fn StoreOrder(id: StoreId, name: String) -> impl IntoView {
                         .collect_view()
                 }}
             </ol>
+        </details>
+    }
+}
+
+/// Attribution for all imported images, loaded when opened.
+#[component]
+fn ImageCredits() -> impl IntoView {
+    let t = texts();
+    let credits = RwSignal::new(None::<Vec<api::CreditEntry>>);
+    let load = move |_| {
+        if credits.get_untracked().is_none() {
+            spawn_local(async move {
+                credits.set(Some(api::image_credits().await.unwrap_or_default()));
+            });
+        }
+    };
+    view! {
+        <details class="credits" on:toggle=load>
+            <summary>{t.image_credits}</summary>
+            {move || {
+                credits
+                    .get()
+                    .map(|list| {
+                        if list.is_empty() {
+                            return view! { <p class="muted">{t.no_credits}</p> }.into_any();
+                        }
+                        list.into_iter()
+                            .map(|c| {
+                                view! {
+                                    <div class="credit-row">
+                                        <img src=api::image_url(c.image) alt="" loading="lazy" />
+                                        <div>
+                                            <strong>{c.item}</strong>
+                                            <crate::editor::Credit source=c.source />
+                                        </div>
+                                    </div>
+                                }
+                            })
+                            .collect_view()
+                            .into_any()
+                    })
+            }}
         </details>
     }
 }

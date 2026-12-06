@@ -296,35 +296,31 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
 }
 
 /// "Image: Wikimedia Commons · Jane Doe · CC BY-SA 4.0", linking to the
-/// original.
+/// original and the license.
 #[component]
-fn Credit(source: api::Source) -> impl IntoView {
+pub fn Credit(source: api::Source) -> impl IntoView {
     let t = texts();
-    let rest: Vec<String> = [source.author, source.license]
-        .into_iter()
-        .flatten()
-        .collect();
-    let rest = if rest.is_empty() {
-        String::new()
-    } else {
-        format!(" · {}", rest.join(" · "))
+    let link = |text: String, url: Option<String>| match url {
+        Some(url) => view! {
+            <a href=url target="_blank" rel="noopener noreferrer">
+                {text}
+            </a>
+        }
+        .into_any(),
+        None => text.into_any(),
     };
+    let trademarks = source
+        .restrictions
+        .iter()
+        .any(|r| r == "trademarked" || r == "design");
     view! {
         <p class="credit">
             {t.image_credit}
             ": "
-            {match source.url {
-                Some(url) => {
-                    view! {
-                        <a href=url target="_blank" rel="noopener noreferrer">
-                            {source.name}
-                        </a>
-                    }
-                        .into_any()
-                }
-                None => source.name.into_any(),
-            }}
-            {rest}
+            {link(source.name, source.url)}
+            {source.author.map(|a| format!(" · {a}"))}
+            {source.license.map(|l| view! { " · " {link(l, source.license_url)} })}
+            {trademarks.then(|| view! { <br /> {t.trademark_note} })}
         </p>
     }
 }

@@ -175,7 +175,24 @@ pub struct Source {
     pub name: String,
     pub author: Option<String>,
     pub license: Option<String>,
+    #[serde(default)]
+    pub license_url: Option<String>,
     pub url: Option<String>,
+    #[serde(default)]
+    pub restrictions: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CreditEntry {
+    pub image: ImageId,
+    pub item: String,
+    #[serde(flatten)]
+    pub source: Source,
+}
+
+/// Attribution for all imported images in use.
+pub async fn image_credits() -> Result<Vec<CreditEntry>, ApiError> {
+    json(check(Request::get("/api/v1/image-credits").send().await).await?).await
 }
 
 fn encode(s: &str) -> String {

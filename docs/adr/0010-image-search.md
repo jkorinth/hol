@@ -15,10 +15,22 @@ Status: accepted
 - Results are opaque tokens kept in server memory for 15 minutes. Previews
   (`…/{token}/thumb`) and imports (`POST …/{token}`) go through the server;
   previews are re-encoded at 256 px and not stored.
-- Imported images run through the upload pipeline (ADR 0008). Their source,
-  author, license and original page are stored next to the image and shown
-  in the item editor (`GET /api/v1/images/{id}/source`). Product images also
-  fill in barcode and details when the item has none.
+- Wikimedia images are offered only if they are suitable, checked at search
+  and again at import:
+  - license is public domain, CC0, CC BY or CC BY-SA (any version); GFDL-only
+    and non-commercial or no-derivatives licenses are excluded;
+  - no reuse restrictions except `trademarked` and `design`, which are normal
+    for food packaging (so no personality rights, political or protected
+    symbols, costumes, obscenity warnings, …);
+  - not on the MediaWiki bad image list.
+- Imported images run through the upload pipeline (ADR 0008). Source, the
+  attribution the author asks for (`Attribution`, else `Artist`), license,
+  license URL, original page and restrictions are stored next to the image.
+  The item editor shows them with links (`GET /api/v1/images/{id}/source`);
+  the settings list all credits (`GET /api/v1/image-credits`).
+- Open Food Facts photos are credited as "Open Food Facts contributors",
+  CC BY-SA 3.0, with a note that packaging may show trademarks. Product
+  images also fill in barcode and details when the item has none.
 - Open Food Facts searches are capped at 8 per minute; beyond that only
   Wikimedia results are returned and the UI says why.
 - Outgoing requests identify hol in the User-Agent; `HOL_CONTACT` adds a
@@ -32,7 +44,14 @@ Status: accepted
 - Tokens mean clients never name a URL for the server to fetch, so the SSRF
   protections of ADR 0009 also hold here, and the CSP stays same-origin.
 - Wikimedia files carry individual licenses that require naming author and
-  license; recording them at import time keeps that information with the
-  image.
+  license, ideally with links; recording them at import time keeps that
+  information with the image even if the file page changes.
+- GFDL requires the full license text with every copy, which an item
+  thumbnail cannot reasonably provide; the other accepted licenses are
+  satisfied by a linked credit.
+- Images of people or of restricted symbols do not belong on a shopping list
+  and carry legal risks beyond copyright.
+- Resizing and re-encoding are technical changes, not adaptations, so
+  ShareAlike does not apply to hol itself.
 - Open Food Facts allows 10 searches per minute; staying below it keeps hol a
   well-behaved client.

@@ -75,7 +75,9 @@ class FakeSources(BaseHTTPRequestHandler):
                     "descriptionurl": "https://commons.wikimedia.org/wiki/File:Pastinake.jpg",
                     "extmetadata": {
                         "Artist": {"value": "<a href='//x'>Jane Doe</a>"},
+                        "License": {"value": "cc-by-sa-4.0"},
                         "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
                     },
                 }],
             }]}}).encode()
@@ -83,7 +85,14 @@ class FakeSources(BaseHTTPRequestHandler):
         elif url.path == "/commons/w/api.php":
             body = json.dumps({"query": {"pages": [{
                 "title": "File:Pastinaken_Markt.jpg", "index": 1,
-                "imageinfo": [{"thumburl": image, "mime": "image/jpeg"}],
+                "imageinfo": [{"thumburl": image, "mime": "image/jpeg",
+                               "extmetadata": {"License": {"value": "cc0"}}}],
+            }, {
+                # Personality rights: never offered.
+                "title": "File:Bauer_mit_Pastinake.jpg", "index": 2,
+                "imageinfo": [{"thumburl": image, "mime": "image/jpeg",
+                               "extmetadata": {"License": {"value": "cc0"},
+                                               "Restrictions": {"value": "personality"}}}],
             }]}}).encode()
             kind = "application/json"
         elif url.path == "/cgi/search.pl":
@@ -337,7 +346,22 @@ async def main():
         await expect(a.locator(".credit")).to_contain_text(
             "Bild: Wikimedia Commons · Jane Doe · CC BY-SA 4.0"
         )
+        license_link = a.locator(".credit a", has_text="CC BY-SA 4.0")
+        await expect(license_link).to_have_attribute(
+            "href", "https://creativecommons.org/licenses/by-sa/4.0"
+        )
         await shot(a, "7-credit")
+        await a.get_by_role("button", name="Schließen").click()
+
+        # All imported images are credited in the settings.
+        await a.get_by_role("button", name="Einstellungen").click()
+        await a.locator(".credits summary").click()
+        row = a.locator(".credit-row", has_text="Pastinake")
+        await expect(row).to_contain_text("Jane Doe")
+        await expect(a.locator(".credit-row", has_text="Vollmilch")).to_contain_text(
+            "Open Food Facts contributors · CC BY-SA 3.0"
+        )
+        await shot(a, "8-credits")
         await a.get_by_role("button", name="Schließen").click()
 
         await browser.close()

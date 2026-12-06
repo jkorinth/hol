@@ -256,8 +256,11 @@ impl Lookup {
     pub fn source(&self, barcode: &str) -> Source {
         Source {
             source: "Open Food Facts".into(),
-            author: None,
-            license: Some("CC BY-SA".into()),
+            author: Some("Open Food Facts contributors".into()),
+            license: Some("CC BY-SA 3.0".into()),
+            license_url: Some("https://creativecommons.org/licenses/by-sa/3.0/".into()),
+            // Packaging shows brands and designs.
+            restrictions: vec!["trademarked".into()],
             url: self
                 .base
                 .join(&format!("product/{barcode}"))

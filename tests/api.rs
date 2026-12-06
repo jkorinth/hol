@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: The hol authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// Test scenarios and mock servers read best top to bottom.
+#![allow(clippy::too_many_lines)]
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use futures_util::StreamExt;
@@ -598,6 +601,8 @@ async fn mock_sources() -> String {
                             {"title": "Pastinake", "index": 1, "pageimage": "Pastinake.jpg",
                              "thumbnail": {"source": img}},
                             {"title": "No image", "index": 2},
+                            {"title": "Pastinakenbauer", "index": 3, "pageimage": "Bauer.jpg",
+                             "thumbnail": {"source": img}},
                         ]}}))
                     } else {
                         axum::Json(serde_json::json!({"query": {"pages": [
@@ -605,8 +610,19 @@ async fn mock_sources() -> String {
                                 "thumburl": img, "mime": "image/jpeg",
                                 "descriptionurl": "https://commons.wikimedia.org/wiki/File:Pastinake.jpg",
                                 "extmetadata": {
-                                    "Artist": {"value": "<a href=\"//x\">Jane Doe</a>"},
+                                    "Artist": {"value": "<a href=\"//x\">jdoe</a>"},
+                                    "Attribution": {"value": "Photo: Jane Doe"},
+                                    "License": {"value": "cc-by-sa-4.0"},
                                     "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                    "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
+                                },
+                            }]},
+                            // A person: personality rights.
+                            {"title": "File:Bauer.jpg", "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg",
+                                "extmetadata": {
+                                    "License": {"value": "cc-by-4.0"},
+                                    "Restrictions": {"value": "personality"},
                                 },
                             }]},
                         ]}}))
@@ -621,14 +637,32 @@ async fn mock_sources() -> String {
                 move || {
                     let img = img.clone();
                     async move {
+                        let free = serde_json::json!({"License": {"value": "cc0"}});
                         axum::Json(serde_json::json!({"query": {"pages": [
-                            {"title": "File:Pastinaken_Markt.jpg", "index": 1,
-                             "imageinfo": [{"thumburl": img, "mime": "image/jpeg"}]},
-                            {"title": "File:Pastinake.svg", "index": 2,
-                             "imageinfo": [{"thumburl": img, "mime": "image/svg+xml"}]},
+                            {"title": "File:Pastinaken_Markt.jpg", "index": 1, "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg",
+                                "extmetadata": {"License": {"value": "cc-by-sa-3.0"},
+                                                "Restrictions": {"value": "trademarked"}}}]},
+                            {"title": "File:Pastinake.svg", "index": 2, "imageinfo": [{
+                                "thumburl": img, "mime": "image/svg+xml", "extmetadata": free}]},
                             {"title": "File:Evil.jpg", "index": 3, "imageinfo": [{
                                 "thumburl": "https://169.254.169.254/x.jpg",
-                                "mime": "image/jpeg"}]},
+                                "mime": "image/jpeg", "extmetadata": free}]},
+                            {"title": "File:Gfdl.jpg", "index": 4, "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg",
+                                "extmetadata": {"License": {"value": "gfdl"}}}]},
+                            {"title": "File:Nc.jpg", "index": 5, "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg",
+                                "extmetadata": {"License": {"value": "cc-by-nc-2.0"}}}]},
+                            {"title": "File:Bad.jpg", "index": 6, "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg", "badfile": true,
+                                "extmetadata": free}]},
+                            {"title": "File:Nazi.jpg", "index": 7, "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg",
+                                "extmetadata": {"License": {"value": "pd"},
+                                                "Restrictions": {"value": "nazi"}}}]},
+                            {"title": "File:Unknown.jpg", "index": 8, "imageinfo": [{
+                                "thumburl": img, "mime": "image/jpeg"}]},
                         ]}}))
                     }
                 }
@@ -703,6 +737,7 @@ async fn image_search_thumbs_import_and_attribution() {
     };
     let (status, body) = app.call(import(c[0]["token"].as_str().unwrap())).await;
     assert_eq!(status, StatusCode::CREATED);
+    let wiki_image: hol_core::ImageId = serde_json::from_value(body["id"].clone()).unwrap();
     let (_, source) = app
         .call(get(&format!(
             "/api/v1/images/{}/source",
@@ -710,8 +745,13 @@ async fn image_search_thumbs_import_and_attribution() {
         )))
         .await;
     assert_eq!(source["source"], "Wikimedia Commons");
-    assert_eq!(source["author"], "Jane Doe");
+    // The attribution the author asks for wins over the user name.
+    assert_eq!(source["author"], "Photo: Jane Doe");
     assert_eq!(source["license"], "CC BY-SA 4.0");
+    assert_eq!(
+        source["license_url"],
+        "https://creativecommons.org/licenses/by-sa/4.0"
+    );
 
     let (status, body) = app.call(import(c[1]["token"].as_str().unwrap())).await;
     assert_eq!(status, StatusCode::CREATED);
@@ -724,6 +764,28 @@ async fn image_search_thumbs_import_and_attribution() {
         )))
         .await;
     assert_eq!(source["source"], "Open Food Facts");
+    assert_eq!(source["author"], "Open Food Facts contributors");
+    assert_eq!(source["license"], "CC BY-SA 3.0");
+
+    // Imported images are credited while an item uses them.
+    let (_, credits) = app.call(get("/api/v1/image-credits")).await;
+    assert_eq!(credits.as_array().unwrap().len(), 0);
+    let item = ItemId::new();
+    app.call(post_ops(&[
+        env(ItemOp::Create {
+            id: item,
+            name: "Pastinake".into(),
+            category: None,
+        }),
+        env(ItemOp::SetImage {
+            id: item,
+            image: Some(wiki_image),
+        }),
+    ]))
+    .await;
+    let (_, credits) = app.call(get("/api/v1/image-credits")).await;
+    assert_eq!(credits[0]["item"], "Pastinake");
+    assert_eq!(credits[0]["author"], "Photo: Jane Doe");
 
     let (status, _) = app.call(import(&OpId::new().to_string())).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

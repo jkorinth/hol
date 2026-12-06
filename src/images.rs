@@ -114,10 +114,16 @@ fn flatten(img: &DynamicImage) -> RgbImage {
 pub struct Source {
     /// E.g. "Open Food Facts" or "Wikimedia Commons".
     pub source: String,
+    /// The attribution the license requires, as the author asks for it.
     pub author: Option<String>,
     pub license: Option<String>,
+    #[serde(default)]
+    pub license_url: Option<String>,
     /// Page describing the original.
     pub url: Option<String>,
+    /// Rights other than copyright, e.g. `trademarked`.
+    #[serde(default)]
+    pub restrictions: Vec<String>,
 }
 
 async fn write_atomic(path: &Path, data: Vec<u8>) -> std::io::Result<()> {

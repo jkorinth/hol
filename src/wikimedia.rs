@@ -71,6 +71,9 @@ struct ImageInfo {
     thumburl: Option<String>,
     descriptionurl: Option<String>,
     mime: Option<String>,
+    /// On the `MediaWiki` list of images not to show out of context.
+    #[serde(default)]
+    badfile: bool,
     extmetadata: Option<ExtMetadata>,
 }
 
@@ -78,12 +81,80 @@ struct ImageInfo {
 #[serde(rename_all = "PascalCase")]
 struct ExtMetadata {
     artist: Option<Value>,
+    /// Attribution text the author asks for, replacing `Artist`.
+    attribution: Option<Value>,
+    /// Machine name, e.g. `cc-by-sa-4.0`.
+    license: Option<Value>,
     license_short_name: Option<Value>,
+    license_url: Option<Value>,
+    /// Keywords such as `trademarked` or `personality`.
+    restrictions: Option<Value>,
 }
 
 #[derive(Deserialize)]
 struct Value {
-    value: String,
+    value: serde_json::Value,
+}
+
+impl Value {
+    fn text(&self) -> String {
+        match &self.value {
+            serde_json::Value::String(s) => s.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
+/// Restrictions that are fine for product and food pictures. Anything else
+/// (people, political or protected symbols, costumes, obscenity warnings …)
+/// is not shown.
+const ALLOWED_RESTRICTIONS: [&str; 2] = ["trademarked", "design"];
+
+fn restrictions(meta: &ExtMetadata) -> Vec<String> {
+    meta.restrictions
+        .as_ref()
+        .map(Value::text)
+        .unwrap_or_default()
+        .split(['|', ',', ' '])
+        .map(|r| r.trim().to_lowercase())
+        .filter(|r| !r.is_empty())
+        .collect()
+}
+
+/// Public domain, CC0, CC BY and CC BY-SA. Not GFDL-only, which requires
+/// shipping the license text with every copy, and nothing non-commercial or
+/// no-derivatives.
+fn license_ok(meta: &ExtMetadata) -> bool {
+    [&meta.license, &meta.license_short_name]
+        .into_iter()
+        .flatten()
+        .map(|v| v.text().to_lowercase())
+        .any(|l| {
+            let tokens: Vec<&str> = l.split(['-', ' ', '_']).filter(|t| !t.is_empty()).collect();
+            let free_cc = tokens.first() == Some(&"cc")
+                && tokens.get(1) == Some(&"by")
+                && !tokens.iter().any(|t| *t == "nc" || *t == "nd");
+            let public = l.starts_with("cc0")
+                || l == "pd"
+                || l.starts_with("pd-")
+                || l.contains("public domain");
+            free_cc || public
+        })
+}
+
+/// Whether hol may show and store the image.
+fn suitable(info: &ImageInfo) -> bool {
+    !info.badfile
+        && info.extmetadata.as_ref().is_some_and(|m| {
+            license_ok(m)
+                && restrictions(m)
+                    .iter()
+                    .all(|r| ALLOWED_RESTRICTIONS.contains(&r.as_str()))
+        })
+}
+
+fn same_file(a: &str, b: &str) -> bool {
+    a.replace('_', " ") == b.replace('_', " ")
 }
 
 /// Plain text from the HTML snippets Commons uses for authors.
@@ -161,44 +232,85 @@ impl Wikimedia {
     }
 
     /// Lead images of matching Wikipedia articles, then matching Commons
-    /// files. Only freely licensed images.
+    /// files. Only images hol may use (see [`suitable`]).
     pub async fn search(&self, query: &str, lang: &str) -> Result<Vec<Hit>, FetchError> {
-        let mut hits = Vec::new();
-        if let Some(api) = self.wikipedia_api(lang) {
-            let pages = self
+        let mut hits = match self.wikipedia_api(lang) {
+            Some(api) => self.search_wikipedia(api, query).await?,
+            None => Vec::new(),
+        };
+        for hit in self.search_commons(query).await? {
+            if !hits.iter().any(|h| same_file(&h.file, &hit.file)) {
+                hits.push(hit);
+            }
+        }
+        Ok(hits)
+    }
+
+    async fn search_wikipedia(&self, api: Url, query: &str) -> Result<Vec<Hit>, FetchError> {
+        let pages = self
+            .query(
+                api.clone(),
+                &[
+                    ("generator", "search"),
+                    ("gsrsearch", query),
+                    ("gsrnamespace", "0"),
+                    ("gsrlimit", HITS),
+                    ("redirects", "1"),
+                    ("prop", "pageimages"),
+                    ("piprop", "thumbnail|name"),
+                    ("pithumbsize", "320"),
+                    ("pilicense", "free"),
+                ],
+            )
+            .await?;
+        let mut lead = Vec::new();
+        for p in pages {
+            let (Some(t), Some(file)) = (p.thumbnail, p.pageimage) else {
+                continue;
+            };
+            let Some(thumb) = Url::parse(&t.source).ok().filter(|u| self.allowed(u, &api)) else {
+                continue;
+            };
+            lead.push(Hit {
+                kind: Kind::Wikipedia,
+                title: p.title,
+                file: format!("File:{file}"),
+                thumb,
+                api: api.clone(),
+            });
+        }
+        // Page images carry no license details; look them up in one go.
+        if !lead.is_empty() {
+            let titles = lead
+                .iter()
+                .map(|h| h.file.as_str())
+                .collect::<Vec<_>>()
+                .join("|");
+            let infos = self
                 .query(
                     api.clone(),
                     &[
-                        ("generator", "search"),
-                        ("gsrsearch", query),
-                        ("gsrnamespace", "0"),
-                        ("gsrlimit", HITS),
-                        ("redirects", "1"),
-                        ("prop", "pageimages"),
-                        ("piprop", "thumbnail|name"),
-                        ("pithumbsize", "320"),
-                        ("pilicense", "free"),
+                        ("titles", &titles),
+                        ("prop", "imageinfo"),
+                        ("iiprop", "mime|extmetadata|badfile"),
+                        (
+                            "iiextmetadatafilter",
+                            "License|LicenseShortName|Restrictions",
+                        ),
                     ],
                 )
                 .await?;
-            for p in pages {
-                let (Some(t), Some(file)) = (p.thumbnail, p.pageimage) else {
-                    continue;
-                };
-                let Some(thumb) = Url::parse(&t.source).ok().filter(|u| self.allowed(u, &api))
-                else {
-                    continue;
-                };
-                hits.push(Hit {
-                    kind: Kind::Wikipedia,
-                    title: p.title,
-                    file: format!("File:{file}"),
-                    thumb,
-                    api: api.clone(),
-                });
-            }
+            lead.retain(|h| {
+                infos.iter().any(|p| {
+                    same_file(&p.title, &h.file) && p.imageinfo.first().is_some_and(suitable)
+                })
+            });
         }
+        Ok(lead)
+    }
 
+    async fn search_commons(&self, query: &str) -> Result<Vec<Hit>, FetchError> {
+        let mut hits = Vec::new();
         let api = self
             .commons
             .join("w/api.php")
@@ -213,7 +325,11 @@ impl Wikimedia {
                     ("gsrnamespace", "6"),
                     ("gsrlimit", HITS),
                     ("prop", "imageinfo"),
-                    ("iiprop", "url|mime"),
+                    ("iiprop", "url|mime|extmetadata|badfile"),
+                    (
+                        "iiextmetadatafilter",
+                        "License|LicenseShortName|Restrictions",
+                    ),
                     ("iiurlwidth", "320"),
                 ],
             )
@@ -222,7 +338,7 @@ impl Wikimedia {
             let Some(info) = p.imageinfo.into_iter().next() else {
                 continue;
             };
-            if !info.mime.as_deref().is_some_and(|m| MIMES.contains(&m)) {
+            if !info.mime.as_deref().is_some_and(|m| MIMES.contains(&m)) || !suitable(&info) {
                 continue;
             }
             let Some(thumb) = info
@@ -232,9 +348,6 @@ impl Wikimedia {
             else {
                 continue;
             };
-            if hits.iter().any(|h| h.file == p.title) {
-                continue;
-            }
             let title = p
                 .title
                 .trim_start_matches("File:")
@@ -271,9 +384,12 @@ impl Wikimedia {
                 &[
                     ("titles", &hit.file),
                     ("prop", "imageinfo"),
-                    ("iiprop", "url|mime|extmetadata"),
+                    ("iiprop", "url|mime|extmetadata|badfile"),
                     ("iiurlwidth", &max),
-                    ("iiextmetadatafilter", "Artist|LicenseShortName"),
+                    (
+                        "iiextmetadatafilter",
+                        "Artist|Attribution|License|LicenseShortName|LicenseUrl|Restrictions",
+                    ),
                 ],
             )
             .await?;
@@ -283,6 +399,10 @@ impl Wikimedia {
         else {
             return Ok(None);
         };
+        // Checked again: the file page may have changed since the search.
+        if !suitable(&info) {
+            return Ok(None);
+        }
         let Some(url) = info
             .thumburl
             .and_then(|u| Url::parse(&u).ok())
@@ -290,17 +410,25 @@ impl Wikimedia {
         else {
             return Ok(None);
         };
-        let meta = info.extmetadata;
+        let Some(meta) = info.extmetadata else {
+            return Ok(None);
+        };
+        let text = |v: &Option<Value>| v.as_ref().and_then(|v| plain(&v.text()));
         let source = Source {
             source: "Wikimedia Commons".into(),
-            author: meta
-                .as_ref()
-                .and_then(|m| m.artist.as_ref())
-                .and_then(|a| plain(&a.value)),
-            license: meta
-                .and_then(|m| m.license_short_name)
-                .and_then(|l| plain(&l.value)),
+            author: text(&meta.attribution).or_else(|| text(&meta.artist)),
+            license: text(&meta.license_short_name),
+            license_url: text(&meta.license_url)
+                .map(|u| {
+                    if u.starts_with("//") {
+                        format!("https:{u}")
+                    } else {
+                        u
+                    }
+                })
+                .filter(|u| u.starts_with("https://") || u.starts_with("http://")),
             url: info.descriptionurl,
+            restrictions: restrictions(&meta),
         };
         Ok(self
             .fetch
@@ -321,6 +449,64 @@ mod tests {
             Some("Jane & Joe")
         );
         assert_eq!(plain("<span></span>"), None);
+    }
+
+    fn meta(license: &str, short: &str, restrictions: &str) -> ExtMetadata {
+        let v = |s: &str| {
+            (!s.is_empty()).then(|| Value {
+                value: serde_json::Value::String(s.into()),
+            })
+        };
+        ExtMetadata {
+            artist: None,
+            attribution: None,
+            license: v(license),
+            license_short_name: v(short),
+            license_url: None,
+            restrictions: v(restrictions),
+        }
+    }
+
+    #[test]
+    fn licenses() {
+        for ok in [
+            ("cc-by-sa-4.0", "CC BY-SA 4.0"),
+            ("cc-by-2.0", ""),
+            ("cc0", "CC0"),
+            ("pd", "Public domain"),
+            ("", "Public domain"),
+            ("cc-by-sa-3.0-de", "CC BY-SA 3.0 de"),
+        ] {
+            assert!(license_ok(&meta(ok.0, ok.1, "")), "{ok:?}");
+        }
+        for bad in [
+            ("gfdl", "GFDL"),
+            ("cc-by-nc-sa-2.0", "CC BY-NC-SA 2.0"),
+            ("cc-by-nd-4.0", ""),
+            ("", ""),
+            ("", "Copyrighted free use"),
+        ] {
+            assert!(!license_ok(&meta(bad.0, bad.1, "")), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn suitability() {
+        let info = |m: ExtMetadata, badfile: bool| ImageInfo {
+            thumburl: None,
+            descriptionurl: None,
+            mime: None,
+            badfile,
+            extmetadata: Some(m),
+        };
+        assert!(suitable(&info(meta("cc0", "", ""), false)));
+        assert!(suitable(&info(
+            meta("cc0", "", "trademarked|design"),
+            false
+        )));
+        assert!(!suitable(&info(meta("cc0", "", "personality"), false)));
+        assert!(!suitable(&info(meta("cc0", "", "trademarked|nazi"), false)));
+        assert!(!suitable(&info(meta("cc0", "", ""), true)));
     }
 
     #[test]

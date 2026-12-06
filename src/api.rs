@@ -125,6 +125,7 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/lookup/{barcode}", get(lookup))
         .route("/api/v1/lookup/{barcode}/image", post(import_image))
         .route("/api/v1/images/{id}/source", get(image_source))
+        .route("/api/v1/image-credits", get(image_credits))
         .route("/api/v1/image-search", get(search_images))
         .route("/api/v1/image-search/{token}", post(import_candidate))
         .route("/api/v1/image-search/{token}/thumb", get(candidate_thumb))
@@ -423,6 +424,38 @@ async fn image_source(State(app): State<App>, Path(id): Path<Uuid>) -> Response 
         Ok(source) => Json(source).into_response(),
         Err(e) => internal(&e),
     }
+}
+
+#[derive(Serialize)]
+struct Credit {
+    image: hol_core::ImageId,
+    item: String,
+    #[serde(flatten)]
+    source: crate::images::Source,
+}
+
+/// Attribution for every imported image currently used by an item.
+async fn image_credits(State(app): State<App>) -> Response {
+    let (_, state) = app.log.snapshot().await;
+    let mut items: Vec<_> = state
+        .items
+        .values()
+        .filter_map(|i| i.image.map(|img| (img, i.name.clone())))
+        .collect();
+    items.sort_by_cached_key(|a| a.1.to_lowercase());
+    let mut credits = Vec::new();
+    for (image, item) in items {
+        match app.images.source(image).await {
+            Ok(Some(source)) => credits.push(Credit {
+                image,
+                item,
+                source,
+            }),
+            Ok(None) => {}
+            Err(e) => return internal(&e),
+        }
+    }
+    Json(credits).into_response()
 }
 
 async fn upload_image(State(app): State<App>, body: bytes::Bytes) -> Response {

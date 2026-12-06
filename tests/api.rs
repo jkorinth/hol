@@ -434,3 +434,114 @@ async fn image_upload_and_download() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// A stand-in for Open Food Facts on a local port.
+async fn mock_off() -> String {
+    use axum::routing::get;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let img_url = format!("{base}/img/front.png");
+    let redirect_url = format!("{base}/img/redirect");
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(40, 30, image::Rgb([9, 9, 9]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let router = axum::Router::new()
+        .route(
+            "/api/v2/product/{code}",
+            get(
+                move |axum::extract::Path(code): axum::extract::Path<String>| {
+                    let img_url = img_url.clone();
+                    let redirect_url = redirect_url.clone();
+                    async move {
+                        let product = match code.as_str() {
+                            "4000000000017" => serde_json::json!({
+                                "product_name": "Whole milk",
+                                "product_name_de": "Vollmilch",
+                                "brands": "Testhof, Other",
+                                "quantity": "1 l",
+                                "image_front_url": img_url,
+                            }),
+                            "4000000000024" => serde_json::json!({
+                                "product_name": "Evil",
+                                "image_front_url": "https://169.254.169.254/latest/meta-data",
+                            }),
+                            "4000000000031" => serde_json::json!({
+                                "product_name": "Redirect",
+                                "image_front_url": redirect_url,
+                            }),
+                            _ => return axum::Json(serde_json::json!({"status": 0})),
+                        };
+                        axum::Json(serde_json::json!({"status": 1, "product": product}))
+                    }
+                },
+            ),
+        )
+        .route("/img/front.png", get(move || async move { png.clone() }))
+        .route(
+            "/img/redirect",
+            get(|| async {
+                (
+                    StatusCode::FOUND,
+                    [("location", "http://127.0.0.1:1/secret")],
+                )
+            }),
+        );
+    tokio::spawn(axum::serve(listener, router).into_future());
+    base
+}
+
+#[tokio::test]
+async fn barcode_lookup_and_image_import() {
+    let base = mock_off().await;
+    let mut app = test_app().await;
+    let log = app.log.clone();
+    let state =
+        App::new(log, temp_images(), false).with_lookup(hol::lookup::Lookup::new(&base).unwrap());
+    state.auth.add_user("carol", PASSWORD).await.unwrap();
+    let (_, token) = state.auth.login("carol", PASSWORD, "test").await.unwrap();
+    app.router = api::router(state);
+    app.token = token;
+
+    let (status, body) = app.call(get("/api/v1/lookup/4000000000017?lang=de")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["name"], "Vollmilch");
+    assert_eq!(body["brand"], "Testhof");
+    assert_eq!(body["quantity"], "1 l");
+    assert_eq!(body["image"], true);
+
+    let (status, body) = app
+        .call(
+            Request::post("/api/v1/lookup/4000000000017/image")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(body["id"].is_string());
+
+    // Image URLs outside the allowlist are never fetched.
+    let (_, body) = app.call(get("/api/v1/lookup/4000000000024")).await;
+    assert_eq!(body["image"], false);
+    // Redirects are not followed.
+    let (status, _) = app
+        .call(
+            Request::post("/api/v1/lookup/4000000000031/image")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+
+    let (status, _) = app.call(get("/api/v1/lookup/4000000000048")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = app.call(get("/api/v1/lookup/123")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn lookup_disabled() {
+    let app = test_app().await;
+    let (status, _) = app.call(get("/api/v1/lookup/4000000000017")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}

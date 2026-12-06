@@ -10,6 +10,7 @@ pub mod config;
 pub mod db;
 pub mod images;
 pub mod log;
+pub mod lookup;
 
 pub use api::App;
 pub use config::Config;

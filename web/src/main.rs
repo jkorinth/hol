@@ -10,6 +10,7 @@
 mod api;
 mod editor;
 mod i18n;
+mod scanner;
 mod settings;
 mod shopping;
 mod sync;

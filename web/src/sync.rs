@@ -97,6 +97,7 @@ impl Sync {
             ApiError::Unauthorized => self.logged_out.set(true),
             ApiError::Network => self.status.set(Status::Offline),
             ApiError::Server(msg) => self.error.set(Some(msg.clone())),
+            ApiError::NotFound => self.error.set(Some("not found".into())),
         }
     }
 

@@ -25,4 +25,4 @@ serde_json = "1.0.154"
 uuid = { version = "1.29.3", features = ["js"] }
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
-web-sys = { version = "0.3.107", features = ["WebSocket", "MessageEvent", "CloseEvent", "Event", "Window", "Location", "Navigator", "HtmlInputElement", "KeyboardEvent", "BinaryType", "HtmlSelectElement", "Storage", "Document", "VisibilityState", "File", "FileList", "Blob"] }
+web-sys = { version = "0.3.107", features = ["WebSocket", "MessageEvent", "CloseEvent", "Event", "Window", "Location", "Navigator", "HtmlInputElement", "KeyboardEvent", "BinaryType", "HtmlSelectElement", "Storage", "Document", "VisibilityState", "File", "FileList", "Blob", "MediaDevices", "MediaStream", "MediaStreamTrack", "MediaStreamConstraints", "HtmlVideoElement", "HtmlMediaElement"] }

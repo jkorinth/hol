@@ -16,7 +16,7 @@ use crate::use_sync;
 enum Phase {
     Idle,
     Searching,
-    Results(Vec<Candidate>, bool),
+    Results(Vec<Candidate>, Vec<api::SourceStatus>),
     Importing,
 }
 
@@ -36,7 +36,7 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
         phase.set(Phase::Searching);
         spawn_local(async move {
             match api::search_images(&q, t.lang).await {
-                Ok(r) => phase.set(Phase::Results(r.candidates, r.limited)),
+                Ok(r) => phase.set(Phase::Results(r.candidates, r.sources)),
                 Err(e) => {
                     sync.error.set(Some(match e {
                         api::ApiError::Server(m) => m,
@@ -113,12 +113,27 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                     Phase::Searching | Phase::Importing => {
                         Some(view! { <p class="muted">{t.searching}</p> }.into_any())
                     }
-                    Phase::Results(candidates, limited) => {
+                    Phase::Results(candidates, sources) => {
                         let empty = candidates.is_empty();
+                        // Say which sources did not answer, so an empty result
+                        // is not mistaken for "nothing exists".
+                        let problems: Vec<String> = sources
+                            .iter()
+                            .filter_map(|s| match s.status.as_str() {
+                                "busy" => Some(format!("{}: {}", s.source, t.source_busy)),
+                                "failed" => Some(format!("{}: {}", s.source, t.source_failed)),
+                                _ => None,
+                            })
+                            .collect();
+                        let all_answered = problems.is_empty();
                         Some(
                             view! {
-                                {limited.then(|| view! { <p class="muted">{t.limited}</p> })}
-                                {empty.then(|| view! { <p class="muted">{t.no_results}</p> })}
+                                {problems
+                                    .into_iter()
+                                    .map(|p| view! { <p class="muted source-status">{p}</p> })
+                                    .collect_view()}
+                                {(empty && all_answered)
+                                    .then(|| view! { <p class="muted">{t.no_results}</p> })}
                                 <ul class="candidates">
                                     {candidates
                                         .into_iter()

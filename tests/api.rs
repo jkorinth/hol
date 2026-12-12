@@ -668,9 +668,58 @@ async fn mock_sources() -> String {
                 }
             }),
         )
-        .route("/img/front.png", get(move || async move { png.clone() }));
+        .route("/img/front.png", get(move || async move { png.clone() }))
+        .route(
+            "/forbidden/de/w/api.php",
+            get(|| async { (StatusCode::FORBIDDEN, "Please comply with the User-Agent policy") }),
+        )
+        .route(
+            "/busy/w/api.php",
+            get(|| async { (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "120")], "slow down") }),
+        );
     tokio::spawn(axum::serve(listener, router).into_future());
     base
+}
+
+#[tokio::test]
+async fn image_search_reports_each_source() {
+    let base = mock_sources().await;
+    let search = hol::image_search::ImageSearch::new(
+        None,
+        Some(
+            hol::wikimedia::Wikimedia::new(
+                &format!("{base}/forbidden/{{lang}}"),
+                &format!("{base}/busy/"),
+                Some("admin@example.org"),
+            )
+            .unwrap(),
+        ),
+    );
+    let result = search.search("Pastinake", "de").await.unwrap();
+    assert!(result.candidates.is_empty());
+    let st: Vec<_> = result
+        .sources
+        .iter()
+        .map(|s| (s.source, s.status))
+        .collect();
+    assert_eq!(
+        st,
+        [
+            ("Wikipedia", hol::image_search::Status::Failed),
+            ("Wikimedia Commons", hol::image_search::Status::Busy)
+        ]
+    );
+    // The reason is kept for logs and diagnostics.
+    assert!(
+        result.sources[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("HTTP 403 Please comply with the User-Agent policy")
+    );
+    // After a 429, the source is left alone until Retry-After has passed.
+    let again = search.search("Pastinake", "de").await.unwrap();
+    assert_eq!(again.sources[1].status, hol::image_search::Status::Busy);
 }
 
 #[tokio::test]
@@ -715,6 +764,20 @@ async fn image_search_thumbs_import_and_attribution() {
         ]
     );
     assert_eq!(c[1]["subtitle"], "Testhof · 1 l");
+    let statuses: Vec<_> = body["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["source"].as_str().unwrap(), s["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        statuses,
+        [
+            ("Wikipedia", "ok"),
+            ("Open Food Facts", "ok"),
+            ("Wikimedia Commons", "ok")
+        ]
+    );
 
     for candidate in c {
         let token = candidate["token"].as_str().unwrap();

@@ -28,10 +28,10 @@ const MAX_JSON: usize = 1024 * 1024;
 pub enum LookupError {
     #[error("barcode must have 8 to 14 digits")]
     InvalidBarcode,
-    #[error("product database not reachable")]
-    Upstream,
-    #[error("response too large")]
-    TooLarge,
+    #[error(transparent)]
+    Fetch(#[from] FetchError),
+    #[error("invalid response from the product database")]
+    Invalid,
 }
 
 /// What the client gets to see.
@@ -97,6 +97,9 @@ struct SearchProduct {
     image_front_small_url: Option<String>,
 }
 
+/// Open Food Facts' full-text search regularly takes several seconds.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// Open Food Facts allows 10 searches per minute; stay below.
 const SEARCHES_PER_MINUTE: usize = 8;
 
@@ -121,10 +124,7 @@ impl Lookup {
     }
 
     async fn get(&self, url: Url, limit: usize) -> Result<Option<Bytes>, LookupError> {
-        self.fetch.get(url, limit).await.map_err(|e| match e {
-            FetchError::Upstream => LookupError::Upstream,
-            FetchError::TooLarge => LookupError::TooLarge,
-        })
+        Ok(self.fetch.get(url, limit).await?)
     }
 
     fn name(p: &mut OffProduct, lang: &str) -> Option<String> {
@@ -155,7 +155,7 @@ impl Lookup {
         let mut url = self
             .base
             .join(&format!("api/v2/product/{barcode}"))
-            .map_err(|_| LookupError::Upstream)?;
+            .map_err(|_| LookupError::Invalid)?;
         url.query_pairs_mut().append_pair(
             "fields",
             "product_name,product_name_de,product_name_en,brands,quantity,image_front_url",
@@ -163,7 +163,7 @@ impl Lookup {
         let Some(body) = self.get(url, MAX_JSON).await? else {
             return Ok(None);
         };
-        let res: OffResponse = serde_json::from_slice(&body).map_err(|_| LookupError::Upstream)?;
+        let res: OffResponse = serde_json::from_slice(&body).map_err(|_| LookupError::Invalid)?;
         let Some(mut p) = res.product.filter(|_| res.status == 1) else {
             return Ok(None);
         };
@@ -204,7 +204,7 @@ impl Lookup {
         let mut url = self
             .base
             .join("cgi/search.pl")
-            .map_err(|_| LookupError::Upstream)?;
+            .map_err(|_| LookupError::Invalid)?;
         url.query_pairs_mut()
             .append_pair("search_terms", query)
             .append_pair("search_simple", "1")
@@ -217,11 +217,12 @@ impl Lookup {
                 "code,product_name,product_name_de,product_name_en,brands,quantity,\
                  image_front_small_url",
             );
-        let Some(body) = self.get(url, MAX_JSON).await? else {
+        // The full-text search is often slow.
+        let Some(body) = self.fetch.get_with(url, MAX_JSON, SEARCH_TIMEOUT).await? else {
             return Ok(Some(Vec::new()));
         };
         let res: SearchResponse =
-            serde_json::from_slice(&body).map_err(|_| LookupError::Upstream)?;
+            serde_json::from_slice(&body).map_err(|_| LookupError::Invalid)?;
         Ok(Some(
             res.products
                 .into_iter()
@@ -246,7 +247,7 @@ impl Lookup {
     /// Downloads an image from an Open Food Facts URL.
     pub async fn image(&self, url: Url) -> Result<Option<Bytes>, LookupError> {
         if !self.image_allowed(&url) {
-            return Err(LookupError::Upstream);
+            return Err(LookupError::Invalid);
         }
         self.get(url, crate::images::MAX_UPLOAD).await
     }

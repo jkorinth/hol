@@ -156,9 +156,16 @@ pub struct Candidate {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SourceStatus {
+    pub source: String,
+    /// `ok`, `busy` or `failed`.
+    pub status: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SearchResult {
     pub candidates: Vec<Candidate>,
-    pub limited: bool,
+    pub sources: Vec<SourceStatus>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

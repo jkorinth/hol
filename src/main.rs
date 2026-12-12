@@ -30,6 +30,23 @@ enum Command {
     /// Manage users.
     #[command(subcommand)]
     User(UserCommand),
+    /// Check external data sources.
+    #[command(subcommand)]
+    Sources(SourcesCommand),
+}
+
+#[derive(Subcommand)]
+enum SourcesCommand {
+    /// Look up a barcode and search images once, printing each source's
+    /// result or error.
+    Check {
+        /// Image search text.
+        #[arg(default_value = "Bananen")]
+        query: String,
+        /// Barcode to look up.
+        #[arg(long, default_value = "3017620422003")]
+        barcode: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -70,6 +87,9 @@ async fn main() -> anyhow::Result<()> {
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(config).await,
         Command::User(cmd) => user(config, cmd).await,
+        Command::Sources(SourcesCommand::Check { query, barcode }) => {
+            check_sources(config, &query, &barcode).await
+        }
     }
 }
 
@@ -78,18 +98,12 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let images = Images::open(&config.image_dir)
         .with_context(|| format!("opening {}", config.image_dir.display()))?;
     let mut app = App::new(log, images, config.https);
-    if let Some(url) = &config.open_food_facts {
-        tracing::info!(%url, "product lookup enabled");
-        app = app.with_lookup(
-            Lookup::new(url, config.contact.as_deref()).context("HOL_OPEN_FOOD_FACTS_URL")?,
-        );
+    let (lookup, wikimedia) = sources(&config)?;
+    if let Some(l) = lookup {
+        app = app.with_lookup(l);
     }
-    if let Some((wikipedia, commons)) = &config.wikimedia {
-        tracing::info!(%wikipedia, %commons, "wikimedia image search enabled");
-        app = app.with_wikimedia(
-            Wikimedia::new(wikipedia, commons, config.contact.as_deref())
-                .context("HOL_WIKIPEDIA_URL / HOL_COMMONS_URL")?,
-        );
+    if let Some(w) = wikimedia {
+        app = app.with_wikimedia(w);
     }
     if config.web_dir.join("index.html").is_file() {
         tracing::info!(dir = %config.web_dir.display(), "serving web UI");
@@ -106,6 +120,80 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await?;
+    Ok(())
+}
+
+/// External data sources enabled by the configuration.
+fn sources(config: &Config) -> anyhow::Result<(Option<Lookup>, Option<Wikimedia>)> {
+    let contact = config.contact.as_deref();
+    let lookup = match &config.open_food_facts {
+        Some(url) => {
+            tracing::info!(%url, "product lookup enabled");
+            if contact.is_none() {
+                tracing::warn!("HOL_CONTACT is not set; Open Food Facts asks for a contact");
+            }
+            Some(Lookup::new(url, contact).context("HOL_OPEN_FOOD_FACTS_URL")?)
+        }
+        None => None,
+    };
+    let wikimedia = match (&config.wikimedia, contact) {
+        (Some((wikipedia, commons)), Some(contact)) => {
+            tracing::info!(%wikipedia, %commons, "wikimedia image search enabled");
+            Some(
+                Wikimedia::new(wikipedia, commons, Some(contact))
+                    .context("HOL_WIKIPEDIA_URL / HOL_COMMONS_URL")?,
+            )
+        }
+        (Some(_), None) => {
+            tracing::warn!(
+                "wikimedia image search disabled: set HOL_CONTACT to an e-mail address or URL, \
+                 as Wikimedia's User-Agent policy requires"
+            );
+            None
+        }
+        (None, _) => None,
+    };
+    Ok((lookup, wikimedia))
+}
+
+/// Tries every external source once and reports how it went.
+async fn check_sources(config: Config, query: &str, barcode: &str) -> anyhow::Result<()> {
+    let (lookup, wikimedia) = sources(&config)?;
+    if lookup.is_none() && wikimedia.is_none() {
+        println!("no external sources enabled");
+        return Ok(());
+    }
+    if let Some(l) = &lookup {
+        match l.product(barcode, "de").await {
+            Ok(Some((p, image))) => println!(
+                "barcode {barcode}: {} (image: {})",
+                p.name.unwrap_or_default(),
+                if image.is_some() { "yes" } else { "no" }
+            ),
+            Ok(None) => println!("barcode {barcode}: not found"),
+            Err(e) => println!("barcode {barcode}: FAILED {e}"),
+        }
+    }
+    let search = hol::image_search::ImageSearch::new(lookup, wikimedia);
+    let result = search.search(query, "de").await?;
+    println!("image search {query:?}:");
+    for s in &result.sources {
+        let state = match s.status {
+            hol::image_search::Status::Ok => "ok",
+            hol::image_search::Status::Busy => "busy",
+            hol::image_search::Status::Failed => "FAILED",
+        };
+        println!(
+            "  {:<18} {:<6} {} hits  {}",
+            s.source,
+            state,
+            s.hits,
+            s.error.as_deref().unwrap_or("")
+        );
+    }
+    for c in &result.candidates {
+        println!("    [{}] {}", c.source, c.title);
+    }
     Ok(())
 }
 

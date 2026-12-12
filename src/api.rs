@@ -30,6 +30,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use crate::auth::{Auth, AuthError, Device, User};
+use crate::fetch::FetchError;
 use crate::image_search::{ImageSearch, SearchError};
 use crate::images::{ImageError, Images, MAX_UPLOAD};
 use crate::log::{Log, LoggedOp, SubmitError};
@@ -302,8 +303,13 @@ fn image_error(e: ImageError) -> Response {
 fn lookup_error(e: &LookupError) -> Response {
     match e {
         LookupError::InvalidBarcode => error(StatusCode::BAD_REQUEST, &e.to_string()),
-        LookupError::Upstream | LookupError::TooLarge => {
-            error(StatusCode::BAD_GATEWAY, &e.to_string())
+        LookupError::Fetch(FetchError::RateLimited(_)) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product database busy, try again later",
+        ),
+        LookupError::Fetch(_) | LookupError::Invalid => {
+            tracing::warn!(error = %e, "product lookup failed");
+            error(StatusCode::BAD_GATEWAY, "product database not reachable")
         }
     }
 }

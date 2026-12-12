@@ -33,9 +33,18 @@ Status: accepted
   images also fill in barcode and details when the item has none.
 - Open Food Facts searches are capped at 8 per minute; beyond that only
   Wikimedia results are returned and the UI says why.
-- Outgoing requests identify hol in the User-Agent; `HOL_CONTACT` adds a
-  contact address from configuration. `HOL_WIKIPEDIA_URL` and
-  `HOL_COMMONS_URL` set the endpoints; empty disables Wikimedia.
+- Outgoing requests identify hol in the User-Agent with the contact from
+  `HOL_CONTACT`. Wikimedia search stays disabled without it.
+  `HOL_WIKIPEDIA_URL` and `HOL_COMMONS_URL` set the endpoints; empty disables
+  Wikimedia.
+- Sources are queried independently. The response reports each source as
+  `ok`, `busy` or `failed`, and the UI names sources that did not answer
+  instead of claiming there are no images. After a 429 or 503 a source is
+  not asked again until its `Retry-After` has passed (default 1 min).
+- The Open Food Facts full-text search gets 20 s instead of the usual 8 s;
+  it is often slow.
+- `hol sources check` tries every source once and prints errors with HTTP
+  status and the source's explanation, for diagnosing a deployment.
 
 ## Rationale
 
@@ -55,3 +64,5 @@ Status: accepted
   ShareAlike does not apply to hol itself.
 - Open Food Facts allows 10 searches per minute; staying below it keeps hol a
   well-behaved client.
+- Wikimedia throttles or blocks API clients without a working contact in the
+  User-Agent; a repository URL that is private does not count.

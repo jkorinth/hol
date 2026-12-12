@@ -225,28 +225,19 @@ impl Wikimedia {
         let Some(body) = self.fetch.get(api, MAX_JSON).await? else {
             return Ok(Vec::new());
         };
-        let res: Response = serde_json::from_slice(&body).map_err(|_| FetchError::Upstream)?;
+        let res: Response = serde_json::from_slice(&body)
+            .map_err(|_| FetchError::Upstream("wikimedia: invalid response".into()))?;
         let mut pages = res.query.map(|q| q.pages).unwrap_or_default();
         pages.sort_by_key(|p| p.index);
         Ok(pages)
     }
 
-    /// Lead images of matching Wikipedia articles, then matching Commons
-    /// files. Only images hol may use (see [`suitable`]).
-    pub async fn search(&self, query: &str, lang: &str) -> Result<Vec<Hit>, FetchError> {
-        let mut hits = match self.wikipedia_api(lang) {
-            Some(api) => self.search_wikipedia(api, query).await?,
-            None => Vec::new(),
-        };
-        for hit in self.search_commons(query).await? {
-            if !hits.iter().any(|h| same_file(&h.file, &hit.file)) {
-                hits.push(hit);
-            }
-        }
-        Ok(hits)
-    }
-
-    async fn search_wikipedia(&self, api: Url, query: &str) -> Result<Vec<Hit>, FetchError> {
+    /// Lead images of matching Wikipedia articles, if they are suitable
+    /// (see [`suitable`]).
+    pub async fn search_wikipedia(&self, query: &str, lang: &str) -> Result<Vec<Hit>, FetchError> {
+        let api = self
+            .wikipedia_api(lang)
+            .ok_or_else(|| FetchError::Upstream("wikipedia: invalid URL".into()))?;
         let pages = self
             .query(
                 api.clone(),
@@ -309,12 +300,13 @@ impl Wikimedia {
         Ok(lead)
     }
 
-    async fn search_commons(&self, query: &str) -> Result<Vec<Hit>, FetchError> {
+    /// Suitable Commons files matching `query`.
+    pub async fn search_commons(&self, query: &str) -> Result<Vec<Hit>, FetchError> {
         let mut hits = Vec::new();
         let api = self
             .commons
             .join("w/api.php")
-            .map_err(|_| FetchError::Upstream)?;
+            .map_err(|_| FetchError::Upstream("wikimedia: invalid response".into()))?;
         let search = format!("{query} filetype:bitmap");
         let pages = self
             .query(
@@ -368,7 +360,9 @@ impl Wikimedia {
     /// Downloads a thumbnail found by [`Wikimedia::search`].
     pub async fn thumb(&self, hit: &Hit) -> Result<Option<Bytes>, FetchError> {
         if !self.allowed(&hit.thumb, &hit.api) {
-            return Err(FetchError::Upstream);
+            return Err(FetchError::Upstream(
+                "wikimedia: image host not allowed".into(),
+            ));
         }
         self.fetch
             .get(hit.thumb.clone(), crate::images::MAX_UPLOAD)

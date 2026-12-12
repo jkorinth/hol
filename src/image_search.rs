@@ -17,9 +17,10 @@ use hol_core::ImageId;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::fetch::FetchError;
 use crate::images::{self, ImageError, Images};
-use crate::lookup::{self, Lookup};
-use crate::wikimedia::{self, Kind, Wikimedia};
+use crate::lookup::{self, Lookup, LookupError};
+use crate::wikimedia::{self, Wikimedia};
 
 const TTL: Duration = Duration::from_mins(15);
 const MAX_CACHED: usize = 500;
@@ -39,11 +40,54 @@ pub struct CandidateView {
     pub source: &'static str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Ok,
+    /// Rate limited, by us or by the source.
+    Busy,
+    Failed,
+}
+
+/// How one source fared in a search.
+#[derive(Debug, Serialize)]
+pub struct SourceStatus {
+    pub source: &'static str,
+    pub status: Status,
+    pub hits: usize,
+    /// Details for logs and `hol sources check`; not sent to clients.
+    #[serde(skip)]
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SearchResult {
     pub candidates: Vec<CandidateView>,
-    /// Some sources were skipped because of their rate limits.
-    pub limited: bool,
+    /// One entry per enabled source.
+    pub sources: Vec<SourceStatus>,
+}
+
+fn status<T>(
+    source: &'static str,
+    result: Result<Option<Vec<T>>, String>,
+    busy: bool,
+) -> (Vec<T>, SourceStatus) {
+    let (hits, status, error) = match result {
+        Ok(Some(hits)) => (hits, Status::Ok, None),
+        Ok(None) => (Vec::new(), Status::Busy, None),
+        Err(e) if busy => (Vec::new(), Status::Busy, Some(e)),
+        Err(e) => (Vec::new(), Status::Failed, Some(e)),
+    };
+    if let Some(e) = &error {
+        tracing::warn!(source, error = %e, "image search source failed");
+    }
+    let s = SourceStatus {
+        source,
+        status,
+        hits: hits.len(),
+        error,
+    };
+    (hits, s)
 }
 
 #[derive(Debug, Serialize)]
@@ -129,62 +173,79 @@ impl ImageSearch {
             return Err(SearchError::InvalidQuery);
         }
         let products = async {
-            match &self.lookup {
-                Some(l) => l.search(query, lang).await,
-                None => Ok(Some(Vec::new())),
-            }
+            let l = self.lookup.as_ref()?;
+            Some(match l.search(query, lang).await {
+                Ok(hits) => (Ok(hits), false),
+                Err(e) => {
+                    let busy = matches!(e, LookupError::Fetch(FetchError::RateLimited(_)));
+                    (Err(e.to_string()), busy)
+                }
+            })
         };
-        let wiki = async {
-            match &self.wiki {
-                Some(w) => w.search(query, lang).await,
-                None => Ok(Vec::new()),
-            }
+        let wiki = |commons: bool| async move {
+            let w = self.wiki.as_ref()?;
+            let r = if commons {
+                w.search_commons(query).await
+            } else {
+                w.search_wikipedia(query, lang).await
+            };
+            Some(match r {
+                Ok(hits) => (Ok(Some(hits)), false),
+                Err(e) => {
+                    let busy = matches!(e, FetchError::RateLimited(_));
+                    (Err(e.to_string()), busy)
+                }
+            })
         };
-        let (products, wiki) = tokio::join!(products, wiki);
-        let (products, limited) = match products {
-            Ok(Some(p)) => (p, false),
-            Ok(None) => (Vec::new(), true),
-            Err(e) => {
-                tracing::warn!(error = %e, "product search failed");
-                (Vec::new(), false)
-            }
-        };
-        let wiki = wiki.unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "wikimedia search failed");
-            Vec::new()
-        });
+        let (products, lead, files) = tokio::join!(products, wiki(false), wiki(true));
 
-        // Encyclopedia lead images first, then products, then Commons files.
-        let (lead, files): (Vec<_>, Vec<_>) =
-            wiki.into_iter().partition(|h| h.kind == Kind::Wikipedia);
+        let mut sources = Vec::new();
         let mut candidates = Vec::new();
-        for hit in lead {
-            candidates.push(CandidateView {
-                title: hit.title.clone(),
-                subtitle: None,
-                source: "Wikipedia",
-                token: self.remember(Candidate::Wiki(hit)),
-            });
+        // Encyclopedia lead images first, then products, then Commons files.
+        let mut lead_files = Vec::new();
+        if let Some((r, busy)) = lead {
+            let (hits, st) = status("Wikipedia", r, busy);
+            sources.push(st);
+            for hit in hits {
+                lead_files.push(hit.file.replace('_', " "));
+                candidates.push(CandidateView {
+                    title: hit.title.clone(),
+                    subtitle: None,
+                    source: "Wikipedia",
+                    token: self.remember(Candidate::Wiki(hit)),
+                });
+            }
         }
-        for hit in products {
-            candidates.push(CandidateView {
-                title: hit.name.clone(),
-                subtitle: details(hit.brand.as_deref(), hit.quantity.as_deref()),
-                source: "Open Food Facts",
-                token: self.remember(Candidate::Product(hit)),
-            });
+        if let Some((r, busy)) = products {
+            let (hits, st) = status("Open Food Facts", r, busy);
+            sources.push(st);
+            for hit in hits {
+                candidates.push(CandidateView {
+                    title: hit.name.clone(),
+                    subtitle: details(hit.brand.as_deref(), hit.quantity.as_deref()),
+                    source: "Open Food Facts",
+                    token: self.remember(Candidate::Product(hit)),
+                });
+            }
         }
-        for hit in files {
-            candidates.push(CandidateView {
-                title: hit.title.clone(),
-                subtitle: None,
-                source: "Wikimedia Commons",
-                token: self.remember(Candidate::Wiki(hit)),
-            });
+        if let Some((r, busy)) = files {
+            let (hits, st) = status("Wikimedia Commons", r, busy);
+            sources.push(st);
+            for hit in hits {
+                if lead_files.contains(&hit.file.replace('_', " ")) {
+                    continue;
+                }
+                candidates.push(CandidateView {
+                    title: hit.title.clone(),
+                    subtitle: None,
+                    source: "Wikimedia Commons",
+                    token: self.remember(Candidate::Wiki(hit)),
+                });
+            }
         }
         Ok(SearchResult {
             candidates,
-            limited,
+            sources,
         })
     }
 

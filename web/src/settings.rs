@@ -101,6 +101,7 @@ pub fn Settings(open: RwSignal<bool>, #[prop(into)] on_logout: Callback<()>) -> 
                         .map(|(id, name)| view! { <StoreOrder id name /> })
                         .collect_view()
                 }}
+                <Language />
                 <ImageCredits />
                 <div class="actions">
                     <button on:click=logout>{t.log_out}</button>
@@ -290,5 +291,35 @@ fn ImageCredits() -> impl IntoView {
                     })
             }}
         </details>
+    }
+}
+
+/// UI language, which also picks the Wikipedia to search. Changing it
+/// reloads the page.
+#[component]
+fn Language() -> impl IntoView {
+    let t = texts();
+    let current = util::load(crate::i18n::LANG_KEY).unwrap_or_default();
+    let options = [("", t.language_auto), ("de", "Deutsch"), ("en", "English")];
+    view! {
+        <label>
+            {t.language}
+            <select on:change=move |ev| {
+                let v = event_target_value(&ev);
+                util::store(crate::i18n::LANG_KEY, (!v.is_empty()).then_some(v.as_str()));
+                let _ = window().location().reload();
+            }>
+                {options
+                    .into_iter()
+                    .map(|(value, label)| {
+                        view! {
+                            <option value=value selected=current == value>
+                                {label}
+                            </option>
+                        }
+                    })
+                    .collect_view()}
+            </select>
+        </label>
     }
 }

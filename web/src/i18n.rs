@@ -61,6 +61,8 @@ pub struct Texts {
     pub source_failed: &'static str,
     pub image_credit: &'static str,
     pub image_credits: &'static str,
+    pub language: &'static str,
+    pub language_auto: &'static str,
     pub no_credits: &'static str,
     pub trademark_note: &'static str,
     pub offline: &'static str,
@@ -128,6 +130,8 @@ pub const EN: Texts = Texts {
     source_failed: "not reachable",
     image_credit: "Image",
     image_credits: "Image credits",
+    language: "Language (also for image search)",
+    language_auto: "Like the browser",
     no_credits: "No imported images.",
     trademark_note: "May show trademarks or protected designs.",
     offline: "Offline – changes are sent when reconnected",
@@ -200,6 +204,8 @@ pub const DE: Texts = Texts {
     source_failed: "nicht erreichbar",
     image_credit: "Bild",
     image_credits: "Bildnachweise",
+    language: "Sprache (auch für die Bildsuche)",
+    language_auto: "Wie im Browser",
     no_credits: "Keine importierten Bilder.",
     trademark_note: "Kann Marken oder geschützte Designs zeigen.",
     offline: "Offline – Änderungen werden nachgereicht",
@@ -214,12 +220,17 @@ pub const DE: Texts = Texts {
     ],
 };
 
-/// Texts for the browser's preferred language.
+/// Where the chosen language is kept; absent means "like the browser".
+pub const LANG_KEY: &str = "hol.lang";
+
+/// Texts for the chosen language, or the browser's.
 pub fn texts() -> &'static Texts {
-    let lang = leptos::prelude::window()
-        .navigator()
-        .language()
-        .unwrap_or_default();
+    let lang = crate::util::load(LANG_KEY).unwrap_or_else(|| {
+        leptos::prelude::window()
+            .navigator()
+            .language()
+            .unwrap_or_default()
+    });
     if lang.starts_with("de") { &DE } else { &EN }
 }
 

@@ -62,7 +62,7 @@ class FakeSources(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         image = f"http://127.0.0.1:{OFF_PORT}/front.png"
-        if url.path == "/de/w/api.php" and query.get("prop") == ["pageimages"]:
+        if url.path == "/de/w/api.php" and "pageimages" in query.get("prop", [""])[0]:
             body = json.dumps({"query": {"pages": [{
                 "title": "Pastinake", "index": 1, "pageimage": "Pastinake.jpg",
                 "thumbnail": {"source": image},
@@ -363,6 +363,11 @@ async def main():
         )
         await shot(a, "8-credits")
         await a.get_by_role("button", name="Schließen").click()
+
+        # The language can be chosen independently of the browser.
+        await a.get_by_role("button", name="Einstellungen").click()
+        await a.get_by_label("Sprache (auch für die Bildsuche)").select_option(label="English")
+        await expect(a.get_by_placeholder("Add item…")).to_be_visible()
 
         await browser.close()
     off.shutdown()

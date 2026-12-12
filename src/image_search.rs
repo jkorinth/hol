@@ -26,6 +26,8 @@ const TTL: Duration = Duration::from_mins(15);
 const MAX_CACHED: usize = 500;
 const MAX_QUERY: usize = 100;
 
+type WikiResult = Result<Vec<wikimedia::Hit>, FetchError>;
+
 #[derive(Clone)]
 enum Candidate {
     Product(lookup::Hit),
@@ -165,6 +167,42 @@ impl ImageSearch {
             .ok_or(SearchError::UnknownToken)
     }
 
+    /// Wikipedia lead images and Commons files. Commons files are mostly
+    /// described in English, so Commons is also searched with the English
+    /// titles of the articles Wikipedia found.
+    async fn search_wikimedia(&self, query: &str, lang: &str) -> Option<(WikiResult, WikiResult)> {
+        let w = self.wiki.as_ref()?;
+        let lead = w.search_wikipedia(query, lang).await;
+        // The English title of the best article first: it usually finds the
+        // most and best described files.
+        let mut terms = Vec::new();
+        if let Some(t) = lead.as_ref().ok().and_then(|r| r.english.first()) {
+            terms.push(t.clone());
+        }
+        if !terms.iter().any(|t| t.eq_ignore_ascii_case(query)) {
+            terms.push(query.to_owned());
+        }
+        let mut files: Result<Vec<wikimedia::Hit>, FetchError> = Ok(Vec::new());
+        for term in terms.iter().take(2) {
+            match w.search_commons(term).await {
+                Ok(hits) => {
+                    if let Ok(f) = &mut files {
+                        for h in hits {
+                            if !f.iter().any(|x| x.file == h.file) {
+                                f.push(h);
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    files = Err(e);
+                    break;
+                }
+            }
+        }
+        Some((lead.map(|r| r.hits), files))
+    }
+
     /// Searches all enabled sources. A failing source is skipped.
     pub async fn search(&self, query: &str, lang: &str) -> Result<SearchResult, SearchError> {
         let query = query.trim();
@@ -182,22 +220,19 @@ impl ImageSearch {
                 }
             })
         };
-        let wiki = |commons: bool| async move {
-            let w = self.wiki.as_ref()?;
-            let r = if commons {
-                w.search_commons(query).await
-            } else {
-                w.search_wikipedia(query, lang).await
-            };
-            Some(match r {
-                Ok(hits) => (Ok(Some(hits)), false),
-                Err(e) => {
-                    let busy = matches!(e, FetchError::RateLimited(_));
-                    (Err(e.to_string()), busy)
-                }
-            })
+        let wiki = self.search_wikimedia(query, lang);
+        let (products, wiki) = tokio::join!(products, wiki);
+        let outcome = |r: Result<Vec<wikimedia::Hit>, FetchError>| match r {
+            Ok(hits) => (Ok(Some(hits)), false),
+            Err(e) => {
+                let busy = matches!(e, FetchError::RateLimited(_));
+                (Err(e.to_string()), busy)
+            }
         };
-        let (products, lead, files) = tokio::join!(products, wiki(false), wiki(true));
+        let (lead, files) = match wiki {
+            Some((lead, files)) => (Some(outcome(lead)), Some(outcome(files))),
+            None => (None, None),
+        };
 
         let mut sources = Vec::new();
         let mut candidates = Vec::new();
@@ -231,7 +266,7 @@ impl ImageSearch {
         if let Some((r, busy)) = files {
             let (hits, st) = status("Wikimedia Commons", r, busy);
             sources.push(st);
-            for hit in hits {
+            for hit in hits.into_iter().take(6) {
                 if lead_files.contains(&hit.file.replace('_', " ")) {
                     continue;
                 }

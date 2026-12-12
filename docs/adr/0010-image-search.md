@@ -12,6 +12,10 @@ Status: accepted
 - `GET /api/v1/image-search?q=` searches Wikipedia article lead images,
   Open Food Facts products and Wikimedia Commons files, in that order. Only
   freely licensed Wikimedia images are requested.
+- Wikipedia is searched in the UI language, which defaults to the browser's
+  and can be set in the settings. Commons, where most files are described in
+  English, is searched with the English title of the best matching article
+  (from its language links) and with the original term.
 - Results are opaque tokens kept in server memory for 15 minutes. Previews
   (`…/{token}/thumb`) and imports (`POST …/{token}`) go through the server;
   previews are re-encoded at 256 px and not stored.

@@ -59,6 +59,22 @@ struct Page {
     pageimage: Option<String>,
     #[serde(default)]
     imageinfo: Vec<ImageInfo>,
+    #[serde(default)]
+    langlinks: Vec<LangLink>,
+}
+
+#[derive(Deserialize)]
+struct LangLink {
+    title: String,
+}
+
+/// Lead images of matching articles, and the English titles of those
+/// articles for searching Commons, where most files are described in
+/// English.
+#[derive(Debug, Default)]
+pub struct WikipediaResult {
+    pub hits: Vec<Hit>,
+    pub english: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -234,10 +250,15 @@ impl Wikimedia {
 
     /// Lead images of matching Wikipedia articles, if they are suitable
     /// (see [`suitable`]).
-    pub async fn search_wikipedia(&self, query: &str, lang: &str) -> Result<Vec<Hit>, FetchError> {
+    pub async fn search_wikipedia(
+        &self,
+        query: &str,
+        lang: &str,
+    ) -> Result<WikipediaResult, FetchError> {
         let api = self
             .wikipedia_api(lang)
             .ok_or_else(|| FetchError::Upstream("wikipedia: invalid URL".into()))?;
+        let english_wiki = api.host_str().is_some_and(|h| h.starts_with("en."));
         let pages = self
             .query(
                 api.clone(),
@@ -247,13 +268,27 @@ impl Wikimedia {
                     ("gsrnamespace", "0"),
                     ("gsrlimit", HITS),
                     ("redirects", "1"),
-                    ("prop", "pageimages"),
+                    ("prop", "pageimages|langlinks"),
                     ("piprop", "thumbnail|name"),
                     ("pithumbsize", "320"),
                     ("pilicense", "free"),
+                    ("lllang", "en"),
+                    ("lllimit", "max"),
                 ],
             )
             .await?;
+        // The two best matching articles, in English.
+        let english: Vec<String> = pages
+            .iter()
+            .take(2)
+            .filter_map(|p| {
+                if english_wiki {
+                    Some(p.title.clone())
+                } else {
+                    p.langlinks.first().map(|l| l.title.clone())
+                }
+            })
+            .collect();
         let mut lead = Vec::new();
         for p in pages {
             let (Some(t), Some(file)) = (p.thumbnail, p.pageimage) else {
@@ -297,7 +332,10 @@ impl Wikimedia {
                 })
             });
         }
-        Ok(lead)
+        Ok(WikipediaResult {
+            hits: lead,
+            english,
+        })
     }
 
     /// Suitable Commons files matching `query`.

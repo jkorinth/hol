@@ -596,10 +596,11 @@ async fn mock_sources() -> String {
             get(move |Query(q): Query<HashMap<String, String>>| {
                 let img = i3.clone();
                 async move {
-                    if q.get("prop").map(String::as_str) == Some("pageimages") {
+                    if q.get("prop").is_some_and(|p| p.contains("pageimages")) {
                         axum::Json(serde_json::json!({"query": {"pages": [
                             {"title": "Pastinake", "index": 1, "pageimage": "Pastinake.jpg",
-                             "thumbnail": {"source": img}},
+                             "thumbnail": {"source": img},
+                             "langlinks": [{"lang": "en", "title": "Parsnip"}]},
                             {"title": "No image", "index": 2},
                             {"title": "Pastinakenbauer", "index": 3, "pageimage": "Bauer.jpg",
                              "thumbnail": {"source": img}},
@@ -634,9 +635,17 @@ async fn mock_sources() -> String {
             "/commons/w/api.php",
             get({
                 let img = img.clone();
-                move || {
+                move |Query(q): Query<HashMap<String, String>>| {
                     let img = img.clone();
                     async move {
+                        // Found only with the English term from the langlinks.
+                        if q.get("gsrsearch").is_some_and(|s| s.starts_with("Parsnip")) {
+                            return axum::Json(serde_json::json!({"query": {"pages": [
+                                {"title": "File:Parsnips.jpg", "index": 1, "imageinfo": [{
+                                    "thumburl": img, "mime": "image/jpeg",
+                                    "extmetadata": {"License": {"value": "cc0"}}}]},
+                            ]}}));
+                        }
                         let free = serde_json::json!({"License": {"value": "cc0"}});
                         axum::Json(serde_json::json!({"query": {"pages": [
                             {"title": "File:Pastinaken_Markt.jpg", "index": 1, "imageinfo": [{
@@ -760,6 +769,7 @@ async fn image_search_thumbs_import_and_attribution() {
         [
             ("Wikipedia".into(), "Pastinake".into()),
             ("Open Food Facts".into(), "Vollmilch".into()),
+            ("Wikimedia Commons".into(), "Parsnips".into()),
             ("Wikimedia Commons".into(), "Pastinaken Markt".into()),
         ]
     );

@@ -46,6 +46,9 @@ enum SourcesCommand {
         /// Barcode to look up.
         #[arg(long, default_value = "3017620422003")]
         barcode: String,
+        /// Language for product names and the Wikipedia to search, e.g. `en`.
+        #[arg(long, default_value = "de")]
+        lang: String,
     },
 }
 
@@ -87,9 +90,11 @@ async fn main() -> anyhow::Result<()> {
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(config).await,
         Command::User(cmd) => user(config, cmd).await,
-        Command::Sources(SourcesCommand::Check { query, barcode }) => {
-            check_sources(config, &query, &barcode).await
-        }
+        Command::Sources(SourcesCommand::Check {
+            query,
+            barcode,
+            lang,
+        }) => check_sources(config, &query, &barcode, &lang).await,
     }
 }
 
@@ -157,14 +162,19 @@ fn sources(config: &Config) -> anyhow::Result<(Option<Lookup>, Option<Wikimedia>
 }
 
 /// Tries every external source once and reports how it went.
-async fn check_sources(config: Config, query: &str, barcode: &str) -> anyhow::Result<()> {
+async fn check_sources(
+    config: Config,
+    query: &str,
+    barcode: &str,
+    lang: &str,
+) -> anyhow::Result<()> {
     let (lookup, wikimedia) = sources(&config)?;
     if lookup.is_none() && wikimedia.is_none() {
         println!("no external sources enabled");
         return Ok(());
     }
     if let Some(l) = &lookup {
-        match l.product(barcode, "de").await {
+        match l.product(barcode, lang).await {
             Ok(Some((p, image))) => println!(
                 "barcode {barcode}: {} (image: {})",
                 p.name.unwrap_or_default(),
@@ -175,8 +185,8 @@ async fn check_sources(config: Config, query: &str, barcode: &str) -> anyhow::Re
         }
     }
     let search = hol::image_search::ImageSearch::new(lookup, wikimedia);
-    let result = search.search(query, "de").await?;
-    println!("image search {query:?}:");
+    let result = search.search(query, lang).await?;
+    println!("image search {query:?} ({lang}):");
     for s in &result.sources {
         let state = match s.status {
             hol::image_search::Status::Ok => "ok",

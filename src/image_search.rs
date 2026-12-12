@@ -28,6 +28,17 @@ const MAX_QUERY: usize = 100;
 
 type WikiResult = Result<Vec<wikimedia::Hit>, FetchError>;
 
+/// Which sources to search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sources {
+    All,
+    /// Open Food Facts.
+    Products,
+    /// Wikipedia and Wikimedia Commons.
+    Wikimedia,
+}
+
 #[derive(Clone)]
 enum Candidate {
     Product(lookup::Hit),
@@ -205,13 +216,28 @@ impl ImageSearch {
 
     /// Searches all enabled sources. A failing source is skipped.
     pub async fn search(&self, query: &str, lang: &str) -> Result<SearchResult, SearchError> {
+        self.search_in(query, lang, Sources::All).await
+    }
+
+    /// Searches some of the enabled sources. Clients query product and
+    /// encyclopedia sources separately, so a slow one does not hold back
+    /// the other.
+    pub async fn search_in(
+        &self,
+        query: &str,
+        lang: &str,
+        which: Sources,
+    ) -> Result<SearchResult, SearchError> {
         let query = query.trim();
         let n = query.chars().count();
         if n == 0 || n > MAX_QUERY || query.chars().any(char::is_control) {
             return Err(SearchError::InvalidQuery);
         }
         let products = async {
-            let l = self.lookup.as_ref()?;
+            let l = self
+                .lookup
+                .as_ref()
+                .filter(|_| which != Sources::Wikimedia)?;
             Some(match l.search(query, lang).await {
                 Ok(hits) => (Ok(hits), false),
                 Err(e) => {
@@ -220,7 +246,13 @@ impl ImageSearch {
                 }
             })
         };
-        let wiki = self.search_wikimedia(query, lang);
+        let wiki = async {
+            if which == Sources::Products {
+                None
+            } else {
+                self.search_wikimedia(query, lang).await
+            }
+        };
         let (products, wiki) = tokio::join!(products, wiki);
         let outcome = |r: Result<Vec<wikimedia::Hit>, FetchError>| match r {
             Ok(hits) => (Ok(Some(hits)), false),

@@ -41,9 +41,12 @@ Status: accepted
   `HOL_CONTACT`. Wikimedia search stays disabled without it.
   `HOL_WIKIPEDIA_URL` and `HOL_COMMONS_URL` set the endpoints; empty disables
   Wikimedia.
-- Sources are queried independently. The response reports each source as
-  `ok`, `busy` or `failed`, and the UI names sources that did not answer
-  instead of claiming there are no images. After a 429 or 503 a source is
+- Sources are queried independently, and `source=wikimedia|products`
+  restricts a request to one group. The web UI sends one request per group
+  and shows results as they arrive, so a slow or failing Open Food Facts
+  does not hold back or hide Wikimedia results. The response reports each
+  source as `ok`, `busy` or `failed`, and the UI names sources that did not
+  answer instead of claiming there are no images. After a 429 or 503 a source is
   not asked again until its `Retry-After` has passed (default 1 min).
 - The Open Food Facts full-text search gets 20 s instead of the usual 8 s;
   it is often slow.

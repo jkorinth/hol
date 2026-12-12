@@ -789,6 +789,25 @@ async fn image_search_thumbs_import_and_attribution() {
         ]
     );
 
+    // Sources can be asked separately.
+    for (source, expected) in [
+        ("products", vec!["Open Food Facts"]),
+        ("wikimedia", vec!["Wikipedia", "Wikimedia Commons"]),
+    ] {
+        let (_, body) = app
+            .call(get(&format!(
+                "/api/v1/image-search?q=Pastinake&lang=de&source={source}"
+            )))
+            .await;
+        let names: Vec<_> = body["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["source"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, expected);
+    }
+
     for candidate in c {
         let token = candidate["token"].as_str().unwrap();
         let mut req = get(&format!("/api/v1/image-search/{token}/thumb"));

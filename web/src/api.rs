@@ -208,8 +208,16 @@ fn encode(s: &str) -> String {
 
 /// Searches images in the product database and on Wikimedia, via the
 /// server.
-pub async fn search_images(query: &str, lang: &str) -> Result<SearchResult, ApiError> {
-    let url = format!("/api/v1/image-search?q={}&lang={lang}", encode(query));
+/// `source` is `products` or `wikimedia`.
+pub async fn search_images(
+    query: &str,
+    lang: &str,
+    source: &str,
+) -> Result<SearchResult, ApiError> {
+    let url = format!(
+        "/api/v1/image-search?q={}&lang={lang}&source={source}",
+        encode(query)
+    );
     json(check(Request::get(&url).send().await).await?).await
 }
 

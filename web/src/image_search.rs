@@ -15,10 +15,26 @@ use crate::use_sync;
 #[derive(Clone, PartialEq)]
 enum Phase {
     Idle,
-    Searching,
-    Results(Vec<Candidate>, Vec<api::SourceStatus>),
+    /// Results so far, statuses so far, requests still running.
+    Results(Vec<Candidate>, Vec<api::SourceStatus>, u8),
     Importing,
 }
+
+/// Display order: encyclopedia images, products, other Commons files.
+fn rank(source: &str) -> u8 {
+    match source {
+        "Wikipedia" => 0,
+        "Open Food Facts" => 1,
+        _ => 2,
+    }
+}
+
+/// Requests per search, one per group of sources, so a slow source does not
+/// hold back the others.
+const GROUPS: [(&str, &str); 2] = [
+    ("wikimedia", "Wikipedia / Wikimedia Commons"),
+    ("products", "Open Food Facts"),
+];
 
 #[component]
 pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl IntoView {
@@ -26,6 +42,7 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
     let sync = use_sync();
     let query = RwSignal::new(name);
     let phase = RwSignal::new(Phase::Idle);
+    let generation = RwSignal::new(0u32);
     let close = move || open.set(false);
 
     let search = move || {
@@ -33,19 +50,37 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
         if q.trim().is_empty() {
             return;
         }
-        phase.set(Phase::Searching);
-        spawn_local(async move {
-            match api::search_images(&q, t.lang).await {
-                Ok(r) => phase.set(Phase::Results(r.candidates, r.sources)),
-                Err(e) => {
-                    sync.error.set(Some(match e {
-                        api::ApiError::Server(m) => m,
-                        _ => t.no_results.into(),
-                    }));
-                    phase.set(Phase::Idle);
+        generation.update(|g| *g += 1);
+        let this = generation.get_untracked();
+        #[allow(clippy::cast_possible_truncation)]
+        phase.set(Phase::Results(Vec::new(), Vec::new(), GROUPS.len() as u8));
+        for (group, label) in GROUPS {
+            let q = q.clone();
+            spawn_local(async move {
+                let result = api::search_images(&q, t.lang, group).await;
+                // A newer search replaced this one.
+                if generation.get_untracked() != this {
+                    return;
                 }
-            }
-        });
+                phase.update(|p| {
+                    let Phase::Results(candidates, sources, pending) = p else {
+                        return;
+                    };
+                    *pending -= 1;
+                    match result {
+                        Ok(r) => {
+                            candidates.extend(r.candidates);
+                            candidates.sort_by_key(|c| rank(&c.source));
+                            sources.extend(r.sources);
+                        }
+                        Err(_) => sources.push(api::SourceStatus {
+                            source: label.into(),
+                            status: "failed".into(),
+                        }),
+                    }
+                });
+            });
+        }
     };
     // Search right away with the item's name.
     search();
@@ -110,10 +145,10 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                 </form>
                 {move || match phase.get() {
                     Phase::Idle => None,
-                    Phase::Searching | Phase::Importing => {
+                    Phase::Importing => {
                         Some(view! { <p class="muted">{t.searching}</p> }.into_any())
                     }
-                    Phase::Results(candidates, sources) => {
+                    Phase::Results(candidates, sources, pending) => {
                         let empty = candidates.is_empty();
                         // Say which sources did not answer, so an empty result
                         // is not mistaken for "nothing exists".
@@ -132,7 +167,9 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                                     .into_iter()
                                     .map(|p| view! { <p class="muted source-status">{p}</p> })
                                     .collect_view()}
-                                {(empty && all_answered)
+                                {(pending > 0)
+                                    .then(|| view! { <p class="muted">{t.searching}</p> })}
+                                {(empty && all_answered && pending == 0)
                                     .then(|| view! { <p class="muted">{t.no_results}</p> })}
                                 <ul class="candidates">
                                     {candidates

@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 use crate::auth::{Auth, AuthError, Device, User};
 use crate::fetch::FetchError;
-use crate::image_search::{ImageSearch, SearchError};
+use crate::image_search::{ImageSearch, SearchError, Sources};
 use crate::images::{ImageError, Images, MAX_UPLOAD};
 use crate::log::{Log, LoggedOp, SubmitError};
 use crate::lookup::{Lookup, LookupError};
@@ -384,13 +384,16 @@ struct SearchQuery {
     q: String,
     #[serde(default)]
     lang: String,
+    /// `products`, `wikimedia` or absent for all.
+    source: Option<Sources>,
 }
 
 async fn search_images(State(app): State<App>, Query(q): Query<SearchQuery>) -> Response {
     if !app.image_search.is_enabled() {
         return error(StatusCode::SERVICE_UNAVAILABLE, "image search is disabled");
     }
-    match app.image_search.search(&q.q, &q.lang).await {
+    let which = q.source.unwrap_or(Sources::All);
+    match app.image_search.search_in(&q.q, &q.lang, which).await {
         Ok(result) => Json(result).into_response(),
         Err(e) => search_error(e),
     }

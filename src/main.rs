@@ -204,6 +204,13 @@ async fn check_sources(
     for c in &result.candidates {
         println!("    [{}] {}", c.source, c.title);
     }
+    println!("icons:");
+    for info in search.sources() {
+        match search.fetch_icon(info).await {
+            Ok(png) => println!("  {:<18} ok     {} bytes", info.name, png.len()),
+            Err(e) => println!("  {:<18} FAILED {e}", info.name),
+        }
+    }
     Ok(())
 }
 

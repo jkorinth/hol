@@ -128,6 +128,8 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/images/{id}/source", get(image_source))
         .route("/api/v1/image-credits", get(image_credits))
         .route("/api/v1/image-search", get(search_images))
+        .route("/api/v1/image-sources", get(image_sources))
+        .route("/api/v1/image-sources/{id}/icon", get(source_icon))
         .route("/api/v1/image-search/{token}", post(import_candidate))
         .route("/api/v1/image-search/{token}/thumb", get(candidate_thumb))
         .route_layer(middleware::from_fn_with_state(app.clone(), require_auth));
@@ -373,7 +375,9 @@ async fn import_image(
 fn search_error(e: SearchError) -> Response {
     match e {
         SearchError::InvalidQuery => error(StatusCode::BAD_REQUEST, &e.to_string()),
-        SearchError::UnknownToken => error(StatusCode::NOT_FOUND, &e.to_string()),
+        SearchError::UnknownToken | SearchError::UnknownSource | SearchError::NoIcon => {
+            error(StatusCode::NOT_FOUND, &e.to_string())
+        }
         SearchError::Upstream => error(StatusCode::BAD_GATEWAY, &e.to_string()),
         SearchError::Image(e) => image_error(e),
     }
@@ -384,7 +388,8 @@ struct SearchQuery {
     q: String,
     #[serde(default)]
     lang: String,
-    /// `products`, `wikimedia` or absent for all.
+    /// `wikipedia`, `products`, `commons`, `wikimedia` (both Wikimedia
+    /// sources) or absent for all.
     source: Option<Sources>,
 }
 
@@ -395,6 +400,27 @@ async fn search_images(State(app): State<App>, Query(q): Query<SearchQuery>) -> 
     let which = q.source.unwrap_or(Sources::All);
     match app.image_search.search_in(&q.q, &q.lang, which).await {
         Ok(result) => Json(result).into_response(),
+        Err(e) => search_error(e),
+    }
+}
+
+async fn image_sources(State(app): State<App>) -> Response {
+    Json(app.image_search.sources()).into_response()
+}
+
+async fn source_icon(State(app): State<App>, Path(id): Path<String>) -> Response {
+    match app.image_search.icon(&id).await {
+        Ok(png) => (
+            [
+                (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                (
+                    CACHE_CONTROL,
+                    HeaderValue::from_static("private, max-age=86400"),
+                ),
+            ],
+            png,
+        )
+            .into_response(),
         Err(e) => search_error(e),
     }
 }

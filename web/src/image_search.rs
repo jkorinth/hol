@@ -12,29 +12,49 @@ use crate::api::{self, Candidate};
 use crate::i18n::texts;
 use crate::use_sync;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    Pending,
+    Ok(usize),
+    Busy,
+    Failed,
+}
+
 #[derive(Clone, PartialEq)]
 enum Phase {
     Idle,
-    /// Results so far, statuses so far, requests still running.
-    Results(Vec<Candidate>, Vec<api::SourceStatus>, u8),
+    /// Results so far and the state of each source.
+    Results(Vec<Candidate>, Vec<(api::ImageSource, State)>),
     Importing,
 }
 
-/// Display order: encyclopedia images, products, other Commons files.
-fn rank(source: &str) -> u8 {
-    match source {
-        "Wikipedia" => 0,
-        "Open Food Facts" => 1,
-        _ => 2,
-    }
+/// Position of a source in the server's display order.
+fn rank(sources: &[(api::ImageSource, State)], name: &str) -> usize {
+    sources
+        .iter()
+        .position(|(s, _)| s.name == name)
+        .unwrap_or(usize::MAX)
 }
 
-/// Requests per search, one per group of sources, so a slow source does not
-/// hold back the others.
-const GROUPS: [(&str, &str); 2] = [
-    ("wikimedia", "Wikipedia / Wikimedia Commons"),
-    ("products", "Open Food Facts"),
-];
+/// A source's site icon, or its initial if the icon is not available.
+#[component]
+fn SourceIcon(id: String, name: String) -> impl IntoView {
+    let broken = RwSignal::new(false);
+    let initial: String = name.chars().take(1).collect();
+    view! {
+        <Show
+            when=move || !broken.get()
+            fallback=move || view! { <span class="source-icon letter">{initial.clone()}</span> }
+        >
+            <img
+                class="source-icon"
+                src=api::source_icon_url(&id)
+                alt=""
+                on:error=move |_| broken.set(true)
+            />
+        </Show>
+    }
+}
 
 #[component]
 pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl IntoView {
@@ -43,8 +63,11 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
     let query = RwSignal::new(name);
     let phase = RwSignal::new(Phase::Idle);
     let generation = RwSignal::new(0u32);
+    let sources = RwSignal::new(None::<Vec<api::ImageSource>>);
     let close = move || open.set(false);
 
+    // One request per source, so a slow source does not hold back the
+    // others; each source's state is shown while the search runs.
     let search = move || {
         let q = query.get_untracked();
         if q.trim().is_empty() {
@@ -52,35 +75,66 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
         }
         generation.update(|g| *g += 1);
         let this = generation.get_untracked();
-        #[allow(clippy::cast_possible_truncation)]
-        phase.set(Phase::Results(Vec::new(), Vec::new(), GROUPS.len() as u8));
-        for (group, label) in GROUPS {
-            let q = q.clone();
-            spawn_local(async move {
-                let result = api::search_images(&q, t.lang, group).await;
-                // A newer search replaced this one.
-                if generation.get_untracked() != this {
-                    return;
-                }
-                phase.update(|p| {
-                    let Phase::Results(candidates, sources, pending) = p else {
-                        return;
-                    };
-                    *pending -= 1;
-                    match result {
-                        Ok(r) => {
-                            candidates.extend(r.candidates);
-                            candidates.sort_by_key(|c| rank(&c.source));
-                            sources.extend(r.sources);
-                        }
-                        Err(_) => sources.push(api::SourceStatus {
-                            source: label.into(),
-                            status: "failed".into(),
-                        }),
+        spawn_local(async move {
+            let list = match sources.get_untracked() {
+                Some(l) => l,
+                None => match api::image_sources().await {
+                    Ok(l) => {
+                        sources.set(Some(l.clone()));
+                        l
                     }
+                    Err(e) => {
+                        sync.error.set(Some(match e {
+                            api::ApiError::Server(m) => m,
+                            _ => t.no_results.into(),
+                        }));
+                        return;
+                    }
+                },
+            };
+            if generation.get_untracked() != this {
+                return;
+            }
+            phase.set(Phase::Results(
+                Vec::new(),
+                list.iter().map(|s| (s.clone(), State::Pending)).collect(),
+            ));
+            for source in list {
+                let q = q.clone();
+                spawn_local(async move {
+                    let result = api::search_images(&q, t.lang, &source.id).await;
+                    // A newer search replaced this one.
+                    if generation.get_untracked() != this {
+                        return;
+                    }
+                    phase.update(|p| {
+                        let Phase::Results(candidates, states) = p else {
+                            return;
+                        };
+                        let (state, found) = match result {
+                            Ok(r) => {
+                                let state = match r.sources.first().map(|s| s.status.as_str()) {
+                                    Some("busy") => State::Busy,
+                                    Some("failed") => State::Failed,
+                                    _ => State::Ok(r.candidates.len()),
+                                };
+                                (state, r.candidates)
+                            }
+                            Err(_) => (State::Failed, Vec::new()),
+                        };
+                        if let Some((_, st)) = states.iter_mut().find(|(s, _)| s.id == source.id) {
+                            *st = state;
+                        }
+                        for c in found {
+                            if !candidates.iter().any(|x| x.key == c.key) {
+                                candidates.push(c);
+                            }
+                        }
+                        candidates.sort_by_key(|c| rank(states, &c.source));
+                    });
                 });
-            });
-        }
+            }
+        });
     };
     // Search right away with the item's name.
     search();
@@ -148,28 +202,61 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                     Phase::Importing => {
                         Some(view! { <p class="muted">{t.searching}</p> }.into_any())
                     }
-                    Phase::Results(candidates, sources, pending) => {
+                    Phase::Results(candidates, states) => {
+                        let pending = states.iter().any(|(_, st)| *st == State::Pending);
+                        let all_answered = states
+                            .iter()
+                            .all(|(_, st)| matches!(st, State::Ok(_)));
                         let empty = candidates.is_empty();
                         // Say which sources did not answer, so an empty result
                         // is not mistaken for "nothing exists".
-                        let problems: Vec<String> = sources
+                        let problems: Vec<String> = states
                             .iter()
-                            .filter_map(|s| match s.status.as_str() {
-                                "busy" => Some(format!("{}: {}", s.source, t.source_busy)),
-                                "failed" => Some(format!("{}: {}", s.source, t.source_failed)),
+                            .filter_map(|(s, st)| match st {
+                                State::Busy => Some(format!("{}: {}", s.name, t.source_busy)),
+                                State::Failed => Some(format!("{}: {}", s.name, t.source_failed)),
                                 _ => None,
                             })
                             .collect();
-                        let all_answered = problems.is_empty();
+                        let icon_of = {
+                            let states = states.clone();
+                            move |name: &str| {
+                                states
+                                    .iter()
+                                    .find(|(s, _)| s.name == name)
+                                    .map(|(s, _)| (s.id.clone(), s.name.clone()))
+                            }
+                        };
                         Some(
                             view! {
+                                <ul class="source-states">
+                                    {states
+                                        .into_iter()
+                                        .map(|(s, st)| {
+                                            let (class, text, label) = match st {
+                                                State::Pending => ("pending", String::new(), t.searching.to_owned()),
+                                                State::Ok(n) => ("ok", n.to_string(), n.to_string()),
+                                                State::Busy => ("busy", "!".into(), t.source_busy.to_owned()),
+                                                State::Failed => ("failed", "×".into(), t.source_failed.to_owned()),
+                                            };
+                                            view! {
+                                                <li
+                                                    class=format!("source-state {class}")
+                                                    title=format!("{}: {label}", s.name)
+                                                    aria-label=format!("{}: {label}", s.name)
+                                                >
+                                                    <SourceIcon id=s.id.clone() name=s.name.clone() />
+                                                    <span class="state">{text}</span>
+                                                </li>
+                                            }
+                                        })
+                                        .collect_view()}
+                                </ul>
                                 {problems
                                     .into_iter()
                                     .map(|p| view! { <p class="muted source-status">{p}</p> })
                                     .collect_view()}
-                                {(pending > 0)
-                                    .then(|| view! { <p class="muted">{t.searching}</p> })}
-                                {(empty && all_answered && pending == 0)
+                                {(empty && all_answered && !pending)
                                     .then(|| view! { <p class="muted">{t.no_results}</p> })}
                                 <ul class="candidates">
                                     {candidates
@@ -188,7 +275,11 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                                                         <span class="sub">
                                                             {c.subtitle.unwrap_or_default()}
                                                         </span>
-                                                        <span class="source">{c.source}</span>
+                                                        <span class="source">
+                                                            {icon_of(&c.source)
+                                                                .map(|(id, name)| view! { <SourceIcon id name /> })}
+                                                            {c.source.clone()}
+                                                        </span>
                                                     </button>
                                                 </li>
                                             }

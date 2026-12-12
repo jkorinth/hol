@@ -37,7 +37,45 @@ pub enum Sources {
     Products,
     /// Wikipedia and Wikimedia Commons.
     Wikimedia,
+    Wikipedia,
+    Commons,
 }
+
+impl Sources {
+    fn lead(self) -> bool {
+        matches!(self, Self::All | Self::Wikimedia | Self::Wikipedia)
+    }
+    fn files(self) -> bool {
+        matches!(self, Self::All | Self::Wikimedia | Self::Commons)
+    }
+    fn products(self) -> bool {
+        matches!(self, Self::All | Self::Products)
+    }
+}
+
+/// An enabled image source, in display order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct SourceInfo {
+    /// Value for the `source` parameter and the icon URL.
+    pub id: &'static str,
+    pub name: &'static str,
+}
+
+const WIKIPEDIA: SourceInfo = SourceInfo {
+    id: "wikipedia",
+    name: "Wikipedia",
+};
+const PRODUCTS: SourceInfo = SourceInfo {
+    id: "products",
+    name: "Open Food Facts",
+};
+const COMMONS: SourceInfo = SourceInfo {
+    id: "commons",
+    name: "Wikimedia Commons",
+};
+
+/// Icons are fetched once; failures are retried after this time.
+const ICON_RETRY: Duration = Duration::from_hours(1);
 
 #[derive(Clone)]
 enum Candidate {
@@ -48,6 +86,9 @@ enum Candidate {
 #[derive(Debug, Serialize)]
 pub struct CandidateView {
     pub token: Uuid,
+    /// Same for the same image across responses (file or barcode), so
+    /// clients merging separate responses can drop duplicates.
+    pub key: String,
     pub title: String,
     pub subtitle: Option<String>,
     pub source: &'static str,
@@ -65,6 +106,7 @@ pub enum Status {
 /// How one source fared in a search.
 #[derive(Debug, Serialize)]
 pub struct SourceStatus {
+    pub id: &'static str,
     pub source: &'static str,
     pub status: Status,
     pub hits: usize,
@@ -81,10 +123,13 @@ pub struct SearchResult {
 }
 
 fn status<T>(
-    source: &'static str,
+    info: SourceInfo,
     result: Result<Option<Vec<T>>, String>,
     busy: bool,
+    elapsed: Duration,
 ) -> (Vec<T>, SourceStatus) {
+    let source = info.name;
+    let ms = elapsed.as_millis();
     let (hits, status, error) = match result {
         Ok(Some(hits)) => (hits, Status::Ok, None),
         Ok(None) => (Vec::new(), Status::Busy, None),
@@ -92,9 +137,18 @@ fn status<T>(
         Err(e) => (Vec::new(), Status::Failed, Some(e)),
     };
     if let Some(e) = &error {
-        tracing::warn!(source, error = %e, "image search source failed");
+        tracing::warn!(source, ms, error = %e, "image search source failed");
+    } else {
+        tracing::info!(
+            source,
+            ms,
+            ?status,
+            hits = hits.len(),
+            "image search source answered"
+        );
     }
     let s = SourceStatus {
+        id: info.id,
         source,
         status,
         hits: hits.len(),
@@ -117,6 +171,10 @@ pub enum SearchError {
     InvalidQuery,
     #[error("search result expired, search again")]
     UnknownToken,
+    #[error("unknown image source")]
+    UnknownSource,
+    #[error("no icon for this source")]
+    NoIcon,
     #[error("image source not reachable")]
     Upstream,
     #[error(transparent)]
@@ -128,6 +186,8 @@ pub struct ImageSearch {
     lookup: Option<Lookup>,
     wiki: Option<Wikimedia>,
     cache: Arc<Mutex<HashMap<Uuid, (Instant, Candidate)>>>,
+    /// PNG per source id, or the time fetching it failed.
+    icons: Arc<Mutex<HashMap<&'static str, Result<Bytes, Instant>>>>,
 }
 
 fn details(brand: Option<&str>, quantity: Option<&str>) -> Option<String> {
@@ -142,6 +202,7 @@ impl ImageSearch {
             lookup,
             wiki,
             cache: Arc::default(),
+            icons: Arc::default(),
         }
     }
 
@@ -178,40 +239,46 @@ impl ImageSearch {
             .ok_or(SearchError::UnknownToken)
     }
 
-    /// Wikipedia lead images and Commons files. Commons files are mostly
-    /// described in English, so Commons is also searched with the English
-    /// titles of the articles Wikipedia found.
-    async fn search_wikimedia(&self, query: &str, lang: &str) -> Option<(WikiResult, WikiResult)> {
-        let w = self.wiki.as_ref()?;
-        let lead = w.search_wikipedia(query, lang).await;
-        // The English title of the best article first: it usually finds the
-        // most and best described files.
+    /// Enabled sources in display order.
+    #[must_use]
+    pub fn sources(&self) -> Vec<SourceInfo> {
+        let mut out = Vec::new();
+        if self.wiki.is_some() {
+            out.push(WIKIPEDIA);
+        }
+        if self.lookup.is_some() {
+            out.push(PRODUCTS);
+        }
+        if self.wiki.is_some() {
+            out.push(COMMONS);
+        }
+        out
+    }
+
+    /// Commons files, searched with the English title of the best matching
+    /// article first (Commons files are mostly described in English), then
+    /// with the original term.
+    async fn search_files(
+        w: &Wikimedia,
+        query: &str,
+        lead: Option<&wikimedia::WikipediaResult>,
+    ) -> WikiResult {
         let mut terms = Vec::new();
-        if let Some(t) = lead.as_ref().ok().and_then(|r| r.english.first()) {
+        if let Some(t) = lead.and_then(|r| r.english.first()) {
             terms.push(t.clone());
         }
         if !terms.iter().any(|t| t.eq_ignore_ascii_case(query)) {
             terms.push(query.to_owned());
         }
-        let mut files: Result<Vec<wikimedia::Hit>, FetchError> = Ok(Vec::new());
+        let mut files: Vec<wikimedia::Hit> = Vec::new();
         for term in terms.iter().take(2) {
-            match w.search_commons(term).await {
-                Ok(hits) => {
-                    if let Ok(f) = &mut files {
-                        for h in hits {
-                            if !f.iter().any(|x| x.file == h.file) {
-                                f.push(h);
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    files = Err(e);
-                    break;
+            for h in w.search_commons(term).await? {
+                if !files.iter().any(|x| x.file == h.file) {
+                    files.push(h);
                 }
             }
         }
-        Some((lead.map(|r| r.hits), files))
+        Ok(files)
     }
 
     /// Searches all enabled sources. A failing source is skipped.
@@ -219,9 +286,8 @@ impl ImageSearch {
         self.search_in(query, lang, Sources::All).await
     }
 
-    /// Searches some of the enabled sources. Clients query product and
-    /// encyclopedia sources separately, so a slow one does not hold back
-    /// the other.
+    /// Searches some of the enabled sources. Clients query each source
+    /// separately, so a slow one does not hold back the others.
     pub async fn search_in(
         &self,
         query: &str,
@@ -233,79 +299,92 @@ impl ImageSearch {
         if n == 0 || n > MAX_QUERY || query.chars().any(char::is_control) {
             return Err(SearchError::InvalidQuery);
         }
+        let start = Instant::now();
         let products = async {
-            let l = self
-                .lookup
-                .as_ref()
-                .filter(|_| which != Sources::Wikimedia)?;
-            Some(match l.search(query, lang).await {
+            let l = self.lookup.as_ref().filter(|_| which.products())?;
+            let r = match l.search(query, lang).await {
                 Ok(hits) => (Ok(hits), false),
                 Err(e) => {
                     let busy = matches!(e, LookupError::Fetch(FetchError::RateLimited(_)));
                     (Err(e.to_string()), busy)
                 }
-            })
+            };
+            Some((r, start.elapsed()))
         };
         let wiki = async {
-            if which == Sources::Products {
-                None
+            let w = self
+                .wiki
+                .as_ref()
+                .filter(|_| which.lead() || which.files())?;
+            // Commons needs the article titles too.
+            let lead = w.search_wikipedia(query, lang).await;
+            let lead_time = start.elapsed();
+            let files = if which.files() {
+                let r = Self::search_files(w, query, lead.as_ref().ok()).await;
+                Some((r, start.elapsed()))
             } else {
-                self.search_wikimedia(query, lang).await
-            }
+                None
+            };
+            let lead = which.lead().then(|| (lead.map(|r| r.hits), lead_time));
+            Some((lead, files))
         };
         let (products, wiki) = tokio::join!(products, wiki);
-        let outcome = |r: Result<Vec<wikimedia::Hit>, FetchError>| match r {
+        let outcome = |r: WikiResult| match r {
             Ok(hits) => (Ok(Some(hits)), false),
             Err(e) => {
                 let busy = matches!(e, FetchError::RateLimited(_));
                 (Err(e.to_string()), busy)
             }
         };
-        let (lead, files) = match wiki {
-            Some((lead, files)) => (Some(outcome(lead)), Some(outcome(files))),
-            None => (None, None),
-        };
+        let (lead, files) = wiki.unwrap_or((None, None));
 
         let mut sources = Vec::new();
         let mut candidates = Vec::new();
         // Encyclopedia lead images first, then products, then Commons files.
         let mut lead_files = Vec::new();
-        if let Some((r, busy)) = lead {
-            let (hits, st) = status("Wikipedia", r, busy);
+        if let Some((r, t)) = lead {
+            let (r, busy) = outcome(r);
+            let (hits, st) = status(WIKIPEDIA, r, busy, t);
             sources.push(st);
             for hit in hits {
-                lead_files.push(hit.file.replace('_', " "));
+                let key = hit.file.replace('_', " ");
+                lead_files.push(key.clone());
                 candidates.push(CandidateView {
+                    key,
                     title: hit.title.clone(),
                     subtitle: None,
-                    source: "Wikipedia",
+                    source: WIKIPEDIA.name,
                     token: self.remember(Candidate::Wiki(hit)),
                 });
             }
         }
-        if let Some((r, busy)) = products {
-            let (hits, st) = status("Open Food Facts", r, busy);
+        if let Some(((r, busy), t)) = products {
+            let (hits, st) = status(PRODUCTS, r, busy, t);
             sources.push(st);
             for hit in hits {
                 candidates.push(CandidateView {
+                    key: hit.barcode.clone(),
                     title: hit.name.clone(),
                     subtitle: details(hit.brand.as_deref(), hit.quantity.as_deref()),
-                    source: "Open Food Facts",
+                    source: PRODUCTS.name,
                     token: self.remember(Candidate::Product(hit)),
                 });
             }
         }
-        if let Some((r, busy)) = files {
-            let (hits, st) = status("Wikimedia Commons", r, busy);
+        if let Some((r, t)) = files {
+            let (r, busy) = outcome(r);
+            let (hits, st) = status(COMMONS, r, busy, t);
             sources.push(st);
             for hit in hits.into_iter().take(6) {
-                if lead_files.contains(&hit.file.replace('_', " ")) {
+                let key = hit.file.replace('_', " ");
+                if lead_files.contains(&key) {
                     continue;
                 }
                 candidates.push(CandidateView {
+                    key,
                     title: hit.title.clone(),
                     subtitle: None,
-                    source: "Wikimedia Commons",
+                    source: COMMONS.name,
                     token: self.remember(Candidate::Wiki(hit)),
                 });
             }
@@ -314,6 +393,53 @@ impl ImageSearch {
             candidates,
             sources,
         })
+    }
+
+    /// The site icon of an enabled source, as a small PNG. Fetched from the
+    /// source once and kept in memory.
+    pub async fn icon(&self, id: &str) -> Result<Bytes, SearchError> {
+        let info = self
+            .sources()
+            .into_iter()
+            .find(|s| s.id == id)
+            .ok_or(SearchError::UnknownSource)?;
+        {
+            let icons = self
+                .icons
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match icons.get(info.id) {
+                Some(Ok(png)) => return Ok(png.clone()),
+                Some(Err(at)) if at.elapsed() < ICON_RETRY => return Err(SearchError::NoIcon),
+                _ => {}
+            }
+        }
+        let result = self.fetch_icon(info).await;
+        if let Err(e) = &result {
+            tracing::warn!(source = info.name, error = %e, "source icon not available");
+        }
+        let png = result.ok();
+        self.icons
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(info.id, png.clone().ok_or_else(Instant::now));
+        png.ok_or(SearchError::NoIcon)
+    }
+
+    /// Fetches and re-encodes a source's icon, bypassing the cache.
+    pub async fn fetch_icon(&self, info: SourceInfo) -> Result<Bytes, String> {
+        let bytes = match (info.id, &self.wiki, &self.lookup) {
+            ("wikipedia", Some(w), _) => w.wikipedia_icon().await.map_err(|e| e.to_string()),
+            ("commons", Some(w), _) => w.commons_icon().await.map_err(|e| e.to_string()),
+            ("products", _, Some(l)) => l.icon().await.map_err(|e| e.to_string()),
+            _ => Ok(None),
+        }?
+        .ok_or("not found (404)")?;
+        let png = tokio::task::spawn_blocking(move || images::icon(&bytes))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        Ok(png.into())
     }
 
     /// A small, re-encoded preview of a search result.

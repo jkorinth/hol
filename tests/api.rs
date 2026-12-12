@@ -563,8 +563,27 @@ async fn mock_sources() -> String {
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .unwrap();
 
+    let mut ico = Vec::new();
+    image::RgbaImage::from_pixel(48, 48, image::Rgba([20, 20, 20, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut ico), image::ImageFormat::Ico)
+        .unwrap();
+    let icon = move || {
+        let ico = ico.clone();
+        async move { ico }
+    };
+
     let (i1, i2, i3) = (img.clone(), img.clone(), img.clone());
     let router = axum::Router::new()
+        .route("/favicon.ico", get(icon.clone()))
+        .route("/en/static/favicon/wikipedia.ico", get(icon.clone()))
+        .route("/commons/static/favicon/commons.ico", get(icon))
+        .route(
+            "/error/de/w/api.php",
+            get(|| async {
+                axum::Json(serde_json::json!({"error": {
+                    "code": "badvalue", "info": "Unrecognized value for parameter"}}))
+            }),
+        )
         .route(
             "/api/v2/product/{code}",
             get(move || {
@@ -732,6 +751,35 @@ async fn image_search_reports_each_source() {
 }
 
 #[tokio::test]
+async fn mediawiki_errors_are_reported() {
+    let base = mock_sources().await;
+    let search = hol::image_search::ImageSearch::new(
+        None,
+        Some(
+            hol::wikimedia::Wikimedia::new(
+                &format!("{base}/error/{{lang}}"),
+                &format!("{base}/missing/"),
+                Some("admin@example.org"),
+            )
+            .unwrap(),
+        ),
+    );
+    let result = search.search("Pastinake", "de").await.unwrap();
+    let errors: Vec<_> = result
+        .sources
+        .iter()
+        .map(|s| (s.status, s.error.clone().unwrap_or_default()))
+        .collect();
+    assert_eq!(errors[0].0, hol::image_search::Status::Failed);
+    assert!(
+        errors[0].1.contains("badvalue: Unrecognized value"),
+        "{errors:?}"
+    );
+    assert_eq!(errors[1].0, hol::image_search::Status::Failed);
+    assert!(errors[1].1.contains("API not found (404)"), "{errors:?}");
+}
+
+#[tokio::test]
 async fn image_search_thumbs_import_and_attribution() {
     let base = mock_sources().await;
     let mut app = test_app().await;
@@ -793,6 +841,8 @@ async fn image_search_thumbs_import_and_attribution() {
     for (source, expected) in [
         ("products", vec!["Open Food Facts"]),
         ("wikimedia", vec!["Wikipedia", "Wikimedia Commons"]),
+        ("wikipedia", vec!["Wikipedia"]),
+        ("commons", vec!["Wikimedia Commons"]),
     ] {
         let (_, body) = app
             .call(get(&format!(
@@ -806,7 +856,36 @@ async fn image_search_thumbs_import_and_attribution() {
             .map(|s| s["source"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(names, expected);
+        if source == "commons" {
+            // Still searched with the English article title.
+            assert_eq!(body["candidates"][0]["title"], "Parsnips");
+        }
     }
+
+    // Enabled sources with their icons, re-encoded as small PNGs.
+    let (_, sources) = app.call(get("/api/v1/image-sources")).await;
+    let ids: Vec<_> = sources
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["wikipedia", "products", "commons"]);
+    for id in ids {
+        let mut req = get(&format!("/api/v1/image-sources/{id}/icon"));
+        req.headers_mut().insert(
+            "authorization",
+            format!("Bearer {}", app.token).parse().unwrap(),
+        );
+        let res = app.router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{id}");
+        assert_eq!(res.headers()["content-type"], "image/png");
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (32, 32));
+    }
+    let (status, _) = app.call(get("/api/v1/image-sources/evil/icon")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     for candidate in c {
         let token = candidate["token"].as_str().unwrap();

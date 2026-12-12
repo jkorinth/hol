@@ -150,6 +150,8 @@ pub async fn import_image(barcode: &str, lang: &str) -> Result<ImageId, ApiError
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Candidate {
     pub token: String,
+    /// Same image across responses, for dropping duplicates.
+    pub key: String,
     pub title: String,
     pub subtitle: Option<String>,
     pub source: String,
@@ -157,6 +159,7 @@ pub struct Candidate {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SourceStatus {
+    pub id: String,
     pub source: String,
     /// `ok`, `busy` or `failed`.
     pub status: String,
@@ -208,7 +211,7 @@ fn encode(s: &str) -> String {
 
 /// Searches images in the product database and on Wikimedia, via the
 /// server.
-/// `source` is `products` or `wikimedia`.
+/// `source` is an [`ImageSource`] id.
 pub async fn search_images(
     query: &str,
     lang: &str,
@@ -219,6 +222,21 @@ pub async fn search_images(
         encode(query)
     );
     json(check(Request::get(&url).send().await).await?).await
+}
+
+/// An image source enabled on the server, in display order.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ImageSource {
+    pub id: String,
+    pub name: String,
+}
+
+pub async fn image_sources() -> Result<Vec<ImageSource>, ApiError> {
+    json(check(Request::get("/api/v1/image-sources").send().await).await?).await
+}
+
+pub fn source_icon_url(id: &str) -> String {
+    format!("/api/v1/image-sources/{}/icon", encode(id))
 }
 
 pub fn candidate_thumb_url(token: &str) -> String {

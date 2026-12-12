@@ -49,15 +49,59 @@ pub fn process(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
 
 /// Like [`process`], fitting the result into `max_dim` × `max_dim`.
 pub fn process_to(bytes: &[u8], max_dim: u32) -> Result<Vec<u8>, ImageError> {
+    let img = decode(
+        bytes,
+        &[ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP],
+    )?;
+    let img = fit(img, max_dim);
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+        .encode_image(&flatten(&img))
+        .map_err(|_| ImageError::Invalid)?;
+    Ok(out)
+}
+
+/// Size of source icons.
+pub const ICON_DIM: u32 = 32;
+
+/// Re-encodes a site icon (ICO, PNG, …) as a small PNG, keeping
+/// transparency.
+pub fn icon(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
+    if bytes.len() > 256 * 1024 {
+        return Err(ImageError::TooLarge);
+    }
+    let img = decode(
+        bytes,
+        &[
+            ImageFormat::Ico,
+            ImageFormat::Png,
+            ImageFormat::Jpeg,
+            ImageFormat::WebP,
+        ],
+    )?;
+    let img = fit(img, ICON_DIM).into_rgba8();
+    let mut out = Vec::new();
+    img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+        .map_err(|_| ImageError::Invalid)?;
+    Ok(out)
+}
+
+fn fit(img: DynamicImage, max_dim: u32) -> DynamicImage {
+    if img.width() > max_dim || img.height() > max_dim {
+        img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
+    } else {
+        img
+    }
+}
+
+/// Decodes one of `formats` with strict limits, applying the orientation.
+fn decode(bytes: &[u8], formats: &[ImageFormat]) -> Result<DynamicImage, ImageError> {
     if bytes.len() > MAX_UPLOAD {
         return Err(ImageError::TooLarge);
     }
     // The format comes from the content, never from a client-provided type.
     let format = image::guess_format(bytes).map_err(|_| ImageError::Unsupported)?;
-    if !matches!(
-        format,
-        ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
-    ) {
+    if !formats.contains(&format) {
         return Err(ImageError::Unsupported);
     }
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
@@ -79,15 +123,7 @@ pub fn process_to(bytes: &[u8], max_dim: u32) -> Result<Vec<u8>, ImageError> {
     if let Some(o) = orientation {
         img.apply_orientation(o);
     }
-    if img.width() > max_dim || img.height() > max_dim {
-        img = img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3);
-    }
-
-    let mut out = Vec::new();
-    JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-        .encode_image(&flatten(&img))
-        .map_err(|_| ImageError::Invalid)?;
-    Ok(out)
+    Ok(img)
 }
 
 /// Drops transparency by blending onto white, so transparent areas do not

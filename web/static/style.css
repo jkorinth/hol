@@ -264,6 +264,27 @@ span.thumb {
 .candidates img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--line); }
 .candidates .title { font-size: 0.85rem; line-height: 1.2; }
 .candidates .sub, .candidates .source { color: var(--muted); font-size: 0.7rem; }
+.candidates .source { display: flex; align-items: center; gap: 0.25rem; }
+.candidates .source .source-icon { width: 12px; height: 12px; aspect-ratio: auto; border-radius: 2px; background: none; font-size: 0.5rem; }
+.candidates .source .source-icon.letter { background: var(--line); }
+
+.source-states { list-style: none; display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.5rem 0; padding: 0; }
+.source-state { display: flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--muted); }
+.source-icon { width: 18px; height: 18px; border-radius: 3px; flex: none; }
+.source-icon.letter {
+  display: inline-grid; place-items: center; background: var(--line);
+  font-size: 0.65rem; font-weight: 600; color: var(--text);
+}
+.source-state .state { min-width: 1em; }
+.source-state.pending .state {
+  width: 0.8em; height: 0.8em; min-width: 0; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--muted);
+  animation: spin 0.8s linear infinite;
+}
+.source-state.pending .source-icon { opacity: 0.5; }
+.source-state.busy, .source-state.failed { color: var(--danger); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .source-state.pending .state { animation: none; } }
 
 /* Image credits */
 .credits { margin: 1.25rem 0 0.5rem; }

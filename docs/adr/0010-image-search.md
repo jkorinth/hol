@@ -41,13 +41,21 @@ Status: accepted
   `HOL_CONTACT`. Wikimedia search stays disabled without it.
   `HOL_WIKIPEDIA_URL` and `HOL_COMMONS_URL` set the endpoints; empty disables
   Wikimedia.
-- Sources are queried independently, and `source=wikimedia|products`
-  restricts a request to one group. The web UI sends one request per group
-  and shows results as they arrive, so a slow or failing Open Food Facts
-  does not hold back or hide Wikimedia results. The response reports each
+- Sources are queried independently, and `source=wikipedia|products|commons`
+  restricts a request to one source. The web UI sends one request per
+  source, shows results as they arrive and each source's state (searching,
+  hits, busy, failed) next to its icon, so a slow or failing source does not
+  hold back or hide the others. A Commons-only request repeats the Wikipedia
+  query for the English title. The response reports each
   source as `ok`, `busy` or `failed`, and the UI names sources that did not
   answer instead of claiming there are no images. After a 429 or 503 a source is
   not asked again until its `Retry-After` has passed (default 1 min).
+- `GET /api/v1/image-sources` lists the enabled sources;
+  `…/{id}/icon` serves each site's favicon, fetched from the configured
+  source once, re-encoded as a 32 px PNG and kept in memory. Without an
+  icon the UI shows the source's initial.
+- `MediaWiki` errors (reported with status 200) and missing API endpoints
+  are failures, not empty results.
 - The Open Food Facts full-text search gets 20 s instead of the usual 8 s;
   it is often slow.
 - `hol sources check` tries every source once and prints errors with HTTP
@@ -71,5 +79,8 @@ Status: accepted
   ShareAlike does not apply to hol itself.
 - Open Food Facts allows 10 searches per minute; staying below it keeps hol a
   well-behaved client.
+- Fetching icons on demand keeps third-party logos out of the repository;
+  they identify the source of a result, which is how the sites ask to be
+  credited anyway.
 - Wikimedia throttles or blocks API clients without a working contact in the
   User-Agent; a repository URL that is private does not count.

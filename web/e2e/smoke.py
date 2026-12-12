@@ -22,6 +22,7 @@ import os
 import struct
 import sys
 import threading
+import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -96,7 +97,11 @@ class FakeSources(BaseHTTPRequestHandler):
             }]}}).encode()
             kind = "application/json"
         elif url.path == "/cgi/search.pl":
+            # Slow, like the real one: other sources answer first.
+            time.sleep(2)
             body, kind = b'{"products": []}', "application/json"
+        elif url.path in ("/en/static/favicon/wikipedia.ico", "/commons/static/favicon/commons.ico"):
+            body, kind = png(64, 64, (30, 30, 30)), "image/png"
         elif self.path.startswith("/api/v2/product/4006381333931"):
             body = json.dumps({"status": 1, "product": {"product_name_de": "Kaffeebohnen"}}).encode()
             kind = "application/json"
@@ -197,9 +202,10 @@ async def new_page(browser, user):
             problems.append(f"{user}: console {msg.type}: {msg.text}")
 
     def on_response(res):
-        # Expected: the session check before login, unknown barcodes.
+        # Expected: the session check before login, unknown barcodes, a
+        # source without an icon.
         expected = (res.status == 401 and res.url.endswith("/api/v1/me")) or (
-            res.status == 404 and "/api/v1/lookup/" in res.url
+            res.status == 404 and ("/api/v1/lookup/" in res.url or res.url.endswith("/icon"))
         )
         if res.status >= 400 and not expected:
             problems.append(f"{user}: HTTP {res.status} for {res.url}")
@@ -384,7 +390,21 @@ async def main():
         await a.locator(".entry", has_text="Pastinake").locator(".edit").click()
         await a.get_by_role("button", name="Bild suchen…").click()
         candidates = a.locator(".candidates button")
+        # Each source shows its state while the search runs: Wikimedia
+        # results are there while Open Food Facts is still searching.
+        states = a.locator(".source-state")
+        await expect(states).to_have_count(3)
         await expect(candidates).to_have_count(2)
+        await expect(a.locator(".source-state.pending")).to_have_count(1)
+        await expect(a.locator(".source-state.pending")).to_have_attribute(
+            "title", "Open Food Facts: Suche…"
+        )
+        await eventually(lambda: loaded(states.first.locator("img.source-icon")))
+        await shot(a, "6-image-search-running")
+        await expect(a.locator(".source-state.pending")).to_have_count(0, timeout=10000)
+        await expect(states.nth(1)).to_have_attribute("title", "Open Food Facts: 0")
+        # Without an icon, the source's initial is shown.
+        await expect(states.nth(1).locator(".source-icon.letter")).to_have_text("O")
         await expect(candidates.first).to_contain_text("Wikipedia")
         for img in await a.locator(".candidates img").all():
             await eventually(lambda img=img: loaded(img))

@@ -576,7 +576,37 @@ async fn mock_sources() -> String {
     let router = axum::Router::new()
         .route("/favicon.ico", get(icon.clone()))
         .route("/en/static/favicon/wikipedia.ico", get(icon.clone()))
-        .route("/commons/static/favicon/commons.ico", get(icon))
+        .route("/commons/static/favicon/commons.ico", get(icon.clone()))
+        .route("/wikidata/static/favicon/wikidata.ico", get(icon))
+        .route(
+            "/wikidata/w/api.php",
+            get(|Query(q): Query<HashMap<String, String>>| async move {
+                let claim = |file: &str, rank: &str| {
+                    serde_json::json!({"rank": rank,
+                        "mainsnak": {"datavalue": {"value": file, "type": "string"}}})
+                };
+                match (q.get("action").map(String::as_str), q.get("entity").map(String::as_str)) {
+                    (Some("wbsearchentities"), _) => {
+                        assert_eq!(q.get("language").map(String::as_str), Some("de"));
+                        axum::Json(serde_json::json!({"search": [
+                            {"id": "Q1", "label": "Pastinake", "description": "Gemüsepflanze"},
+                            {"id": "Q2", "label": "Pastinakenbauer"},
+                            {"id": "Q3", "label": "Pastinakenweg"},
+                        ]}))
+                    }
+                    // The preferred image wins; deprecated ones never do.
+                    (Some("wbgetclaims"), Some("Q1")) => axum::Json(serde_json::json!({"claims": {"P18": [
+                        claim("Old parsnip.jpg", "deprecated"),
+                        claim("Parsnip field.jpg", "normal"),
+                        claim("Pastinaca sativa.jpg", "preferred"),
+                    ]}})),
+                    (Some("wbgetclaims"), Some("Q2")) => axum::Json(serde_json::json!({"claims": {"P18": [
+                        claim("Bauer.jpg", "normal"),
+                    ]}})),
+                    _ => axum::Json(serde_json::json!({"claims": {}})),
+                }
+            }),
+        )
         .route(
             "/error/de/w/api.php",
             get(|| async {
@@ -657,6 +687,21 @@ async fn mock_sources() -> String {
                 move |Query(q): Query<HashMap<String, String>>| {
                     let img = img.clone();
                     async move {
+                        // Images of Wikidata items, looked up by title.
+                        if let Some(titles) = q.get("titles") {
+                            let pages: Vec<_> = titles.split('|').map(|t| {
+                                let license = if t.contains("Bauer") { "personality" } else { "" };
+                                serde_json::json!({"title": t, "imageinfo": [{
+                                    "thumburl": img, "mime": "image/jpeg",
+                                    "extmetadata": {
+                                        "Artist": {"value": "Jo Gardener"},
+                                        "License": {"value": "cc-by-sa-4.0"},
+                                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                        "Restrictions": {"value": license},
+                                    }}]})
+                            }).collect();
+                            return axum::Json(serde_json::json!({"query": {"pages": pages}}));
+                        }
                         // Found only with the English term from the langlinks.
                         if q.get("gsrsearch").is_some_and(|s| s.starts_with("Parsnip")) {
                             return axum::Json(serde_json::json!({"query": {"pages": [
@@ -734,7 +779,8 @@ async fn image_search_reports_each_source() {
         st,
         [
             ("Wikipedia", hol::image_search::Status::Failed),
-            ("Wikimedia Commons", hol::image_search::Status::Busy)
+            ("Wikimedia Commons", hol::image_search::Status::Busy),
+            ("OpenMoji", hol::image_search::Status::Ok)
         ]
     );
     // The reason is kept for logs and diagnostics.
@@ -748,6 +794,108 @@ async fn image_search_reports_each_source() {
     // After a 429, the source is left alone until Retry-After has passed.
     let again = search.search("Pastinake", "de").await.unwrap();
     assert_eq!(again.sources[1].status, hol::image_search::Status::Busy);
+}
+
+#[tokio::test]
+async fn wikidata_and_openmoji() {
+    let base = mock_sources().await;
+    let mut app = test_app().await;
+    let state = App::new(app.log.clone(), temp_images(), false).with_wikimedia(
+        hol::wikimedia::Wikimedia::new(
+            &format!("{base}/{{lang}}"),
+            &format!("{base}/commons/"),
+            Some("admin@example.org"),
+        )
+        .unwrap()
+        .with_wikidata(&format!("{base}/wikidata"))
+        .unwrap(),
+    );
+    state.auth.add_user("dave", PASSWORD).await.unwrap();
+    let (_, token) = state.auth.login("dave", PASSWORD, "test").await.unwrap();
+    app.router = api::router(state);
+    app.token = token;
+
+    let (_, sources) = app.call(get("/api/v1/image-sources")).await;
+    let ids: Vec<_> = sources
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["wikidata", "wikipedia", "commons", "openmoji"]);
+
+    let (status, body) = app
+        .call(get(
+            "/api/v1/image-search?q=Pastinake&lang=de&source=wikidata",
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Q2's image shows a person, Q3 has none.
+    let c = body["candidates"].as_array().unwrap();
+    assert_eq!(c.len(), 1, "{body}");
+    assert_eq!(c[0]["title"], "Pastinake");
+    assert_eq!(c[0]["subtitle"], "Gemüsepflanze");
+    assert_eq!(c[0]["key"], "File:Pastinaca sativa.jpg");
+    let (status, body) = app
+        .call(
+            Request::post(format!(
+                "/api/v1/image-search/{}?lang=de",
+                c[0]["token"].as_str().unwrap()
+            ))
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (_, source) = app
+        .call(get(&format!(
+            "/api/v1/images/{}/source",
+            body["id"].as_str().unwrap()
+        )))
+        .await;
+    assert_eq!(source["source"], "Wikimedia Commons");
+    assert_eq!(source["author"], "Jo Gardener");
+
+    // Bundled graphics, found by German words.
+    let (_, body) = app
+        .call(get(
+            "/api/v1/image-search?q=M%C3%B6hren&lang=de&source=openmoji",
+        ))
+        .await;
+    let c = body["candidates"].as_array().unwrap();
+    assert_eq!(c[0]["title"], "Karotte");
+    assert_eq!(c[0]["source"], "OpenMoji");
+    let (status, body) = app
+        .call(
+            Request::post(format!(
+                "/api/v1/image-search/{}?lang=de",
+                c[0]["token"].as_str().unwrap()
+            ))
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (_, source) = app
+        .call(get(&format!(
+            "/api/v1/images/{}/source",
+            body["id"].as_str().unwrap()
+        )))
+        .await;
+    assert_eq!(source["source"], "OpenMoji");
+    assert_eq!(source["license"], "CC BY-SA 4.0");
+    assert!(source["author"].as_str().unwrap().ends_with("/ OpenMoji"));
+    assert_eq!(source["url"], "https://openmoji.org/library/emoji-1F955/");
+
+    for id in ["wikidata", "openmoji"] {
+        let mut req = get(&format!("/api/v1/image-sources/{id}/icon"));
+        req.headers_mut().insert(
+            "authorization",
+            format!("Bearer {}", app.token).parse().unwrap(),
+        );
+        let res = app.router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{id}");
+    }
 }
 
 #[tokio::test]
@@ -833,7 +981,8 @@ async fn image_search_thumbs_import_and_attribution() {
         [
             ("Wikipedia", "ok"),
             ("Open Food Facts", "ok"),
-            ("Wikimedia Commons", "ok")
+            ("Wikimedia Commons", "ok"),
+            ("OpenMoji", "ok")
         ]
     );
 
@@ -870,7 +1019,7 @@ async fn image_search_thumbs_import_and_attribution() {
         .iter()
         .map(|s| s["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["wikipedia", "products", "commons"]);
+    assert_eq!(ids, ["wikipedia", "products", "commons", "openmoji"]);
     for id in ids {
         let mut req = get(&format!("/api/v1/image-sources/{id}/icon"));
         req.headers_mut().insert(

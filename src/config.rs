@@ -21,6 +21,9 @@ pub struct Config {
     /// `HOL_WIKIPEDIA_URL` (with `{lang}`) and `HOL_COMMONS_URL`; image
     /// search on Wikimedia. Either one empty disables it.
     pub wikimedia: Option<(String, String)>,
+    /// `HOL_WIKIDATA_URL`, default `https://www.wikidata.org`: finds the
+    /// representative image of a term. Empty disables it.
+    pub wikidata: Option<String>,
     /// `HOL_CONTACT`: contact sent in the User-Agent of outgoing requests,
     /// as Wikimedia asks. Optional.
     pub contact: Option<String>,
@@ -59,6 +62,11 @@ impl Config {
             .unwrap_or_else(|_| "https://commons.wikimedia.org".to_owned());
         let wikimedia = (!wikipedia_url.trim().is_empty() && !commons.trim().is_empty())
             .then_some((wikipedia_url, commons));
+        let wikidata = match std::env::var("HOL_WIKIDATA_URL") {
+            Err(_) => Some("https://www.wikidata.org".to_owned()),
+            Ok(url) if url.trim().is_empty() => None,
+            Ok(url) => Some(url),
+        };
         let contact = std::env::var("HOL_CONTACT")
             .ok()
             .filter(|c| !c.trim().is_empty());
@@ -70,6 +78,7 @@ impl Config {
             image_dir,
             open_food_facts,
             wikimedia,
+            wikidata,
             contact,
             https,
             web_dir,

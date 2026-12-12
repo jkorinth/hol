@@ -47,4 +47,5 @@ Checks run on every PR: `cargo fmt --check`, `cargo clippy`, `cargo test`,
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE)
+[AGPL-3.0-or-later](LICENSE). Bundled OpenMoji graphics are CC BY-SA 4.0,
+see [assets/openmoji](assets/openmoji/README.md) and `REUSE.toml`.

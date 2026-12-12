@@ -83,6 +83,30 @@ class FakeSources(BaseHTTPRequestHandler):
                 }],
             }]}}).encode()
             kind = "application/json"
+        elif url.path == "/wikidata/w/api.php" and query.get("action") == ["wbsearchentities"]:
+            body = json.dumps({"search": [
+                {"id": "Q1", "label": "Pastinake", "description": "Gemüsepflanze"},
+            ]}).encode()
+            kind = "application/json"
+        elif url.path == "/wikidata/w/api.php":
+            # The same file as the Wikipedia article's: shown once.
+            body = json.dumps({"claims": {"P18": [{
+                "rank": "normal", "mainsnak": {"datavalue": {"value": "Pastinake.jpg"}},
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/commons/w/api.php" and "titles" in query:
+            body = json.dumps({"query": {"pages": [{
+                "title": "File:Pastinake.jpg", "imageinfo": [{
+                    "thumburl": image, "mime": "image/jpeg",
+                    "extmetadata": {
+                        "Artist": {"value": "<a href='//x'>Jane Doe</a>"},
+                        "License": {"value": "cc-by-sa-4.0"},
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
+                    },
+                }],
+            }]}}).encode()
+            kind = "application/json"
         elif url.path == "/commons/w/api.php":
             body = json.dumps({"query": {"pages": [{
                 "title": "File:Pastinaken_Markt.jpg", "index": 1,
@@ -100,7 +124,11 @@ class FakeSources(BaseHTTPRequestHandler):
             # Slow, like the real one: other sources answer first.
             time.sleep(2)
             body, kind = b'{"products": []}', "application/json"
-        elif url.path in ("/en/static/favicon/wikipedia.ico", "/commons/static/favicon/commons.ico"):
+        elif url.path in (
+            "/en/static/favicon/wikipedia.ico",
+            "/commons/static/favicon/commons.ico",
+            "/wikidata/static/favicon/wikidata.ico",
+        ):
             body, kind = png(64, 64, (30, 30, 30)), "image/png"
         elif self.path.startswith("/api/v2/product/4006381333931"):
             body = json.dumps({"status": 1, "product": {"product_name_de": "Kaffeebohnen"}}).encode()
@@ -393,7 +421,8 @@ async def main():
         # Each source shows its state while the search runs: Wikimedia
         # results are there while Open Food Facts is still searching.
         states = a.locator(".source-state")
-        await expect(states).to_have_count(3)
+        # Wikidata, Wikipedia, Open Food Facts, Commons, OpenMoji.
+        await expect(states).to_have_count(5)
         await expect(candidates).to_have_count(2)
         await expect(a.locator(".source-state.pending")).to_have_count(1)
         await expect(a.locator(".source-state.pending")).to_have_attribute(
@@ -402,10 +431,14 @@ async def main():
         await eventually(lambda: loaded(states.first.locator("img.source-icon")))
         await shot(a, "6-image-search-running")
         await expect(a.locator(".source-state.pending")).to_have_count(0, timeout=10000)
-        await expect(states.nth(1)).to_have_attribute("title", "Open Food Facts: 0")
+        await expect(states.nth(2)).to_have_attribute("title", "Open Food Facts: 0")
         # Without an icon, the source's initial is shown.
-        await expect(states.nth(1).locator(".source-icon.letter")).to_have_text("O")
-        await expect(candidates.first).to_contain_text("Wikipedia")
+        await expect(states.nth(2).locator(".source-icon.letter")).to_have_text("O")
+        await eventually(lambda: loaded(states.nth(4).locator("img.source-icon")))
+        # Wikidata and the Wikipedia article name the same file.
+        await expect(candidates).to_have_count(2)
+        await expect(candidates.first).to_contain_text("Wikidata")
+        await expect(candidates.first).to_contain_text("Gemüsepflanze")
         for img in await a.locator(".candidates img").all():
             await eventually(lambda img=img: loaded(img))
         await shot(a, "6-image-search")
@@ -430,6 +463,20 @@ async def main():
             "Open Food Facts contributors · CC BY-SA 3.0"
         )
         await shot(a, "8-credits")
+        await a.get_by_role("button", name="Schließen").click()
+
+        # Bundled graphics need no external source.
+        await a.locator(".entry", has_text="Pastinake").locator(".edit").click()
+        await a.get_by_role("button", name="Bild suchen…").click()
+        await a.get_by_role("searchbox", name="Bild suchen…").fill("Möhren")
+        await a.get_by_role("button", name="Suchen", exact=True).click()
+        moji = a.locator(".candidates button", has_text="OpenMoji")
+        await expect(moji.first).to_contain_text("Karotte")
+        await eventually(lambda: loaded(moji.first.locator("img").first))
+        await shot(a, "8-openmoji")
+        await moji.first.click()
+        await expect(a.locator(".credit")).to_contain_text("CC BY-SA 4.0", timeout=10000)
+        await expect(a.locator(".credit")).to_contain_text("OpenMoji")
         await a.get_by_role("button", name="Schließen").click()
 
         # Scanning with the camera.

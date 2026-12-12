@@ -13,6 +13,7 @@ pub mod image_search;
 pub mod images;
 pub mod log;
 pub mod lookup;
+pub mod openmoji;
 pub mod wikimedia;
 
 pub use api::App;

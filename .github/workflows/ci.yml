@@ -93,6 +93,7 @@ jobs:
       HOL_OPEN_FOOD_FACTS_URL: http://127.0.0.1:8098
       HOL_WIKIPEDIA_URL: http://127.0.0.1:8098/{lang}
       HOL_COMMONS_URL: http://127.0.0.1:8098/commons/
+      HOL_WIKIDATA_URL: http://127.0.0.1:8098/wikidata
       HOL_CONTACT: ci@example.org
     steps:
       - uses: actions/checkout@v7

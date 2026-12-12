@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::fetch::FetchError;
 use crate::images::{self, ImageError, Images};
 use crate::lookup::{self, Lookup, LookupError};
+use crate::openmoji;
 use crate::wikimedia::{self, Wikimedia};
 
 const TTL: Duration = Duration::from_mins(15);
@@ -39,9 +40,17 @@ pub enum Sources {
     Wikimedia,
     Wikipedia,
     Commons,
+    Wikidata,
+    Openmoji,
 }
 
 impl Sources {
+    fn wikidata(self) -> bool {
+        matches!(self, Self::All | Self::Wikimedia | Self::Wikidata)
+    }
+    fn openmoji(self) -> bool {
+        matches!(self, Self::All | Self::Openmoji)
+    }
     fn lead(self) -> bool {
         matches!(self, Self::All | Self::Wikimedia | Self::Wikipedia)
     }
@@ -61,6 +70,17 @@ pub struct SourceInfo {
     pub name: &'static str,
 }
 
+const WIKIDATA: SourceInfo = SourceInfo {
+    id: "wikidata",
+    name: "Wikidata",
+};
+const OPENMOJI: SourceInfo = SourceInfo {
+    id: "openmoji",
+    name: "OpenMoji",
+};
+/// Graphic shown as the `OpenMoji` source icon (shopping cart); must be in
+/// `assets/openmoji/update.py`.
+const OPENMOJI_ICON: &str = "1F6D2";
 const WIKIPEDIA: SourceInfo = SourceInfo {
     id: "wikipedia",
     name: "Wikipedia",
@@ -81,6 +101,7 @@ const ICON_RETRY: Duration = Duration::from_hours(1);
 enum Candidate {
     Product(lookup::Hit),
     Wiki(wikimedia::Hit),
+    Emoji(&'static openmoji::Emoji),
 }
 
 #[derive(Debug, Serialize)]
@@ -206,9 +227,10 @@ impl ImageSearch {
         }
     }
 
+    /// Always true: the bundled `OpenMoji` graphics need nothing external.
     #[must_use]
     pub fn is_enabled(&self) -> bool {
-        self.lookup.is_some() || self.wiki.is_some()
+        true
     }
 
     fn remember(&self, candidate: Candidate) -> Uuid {
@@ -243,6 +265,9 @@ impl ImageSearch {
     #[must_use]
     pub fn sources(&self) -> Vec<SourceInfo> {
         let mut out = Vec::new();
+        if self.wiki.as_ref().is_some_and(Wikimedia::has_wikidata) {
+            out.push(WIKIDATA);
+        }
         if self.wiki.is_some() {
             out.push(WIKIPEDIA);
         }
@@ -252,6 +277,7 @@ impl ImageSearch {
         if self.wiki.is_some() {
             out.push(COMMONS);
         }
+        out.push(OPENMOJI);
         out
     }
 
@@ -328,7 +354,14 @@ impl ImageSearch {
             let lead = which.lead().then(|| (lead.map(|r| r.hits), lead_time));
             Some((lead, files))
         };
-        let (products, wiki) = tokio::join!(products, wiki);
+        let items = async {
+            let w = self
+                .wiki
+                .as_ref()
+                .filter(|w| which.wikidata() && w.has_wikidata())?;
+            Some((w.search_wikidata(query, lang).await, start.elapsed()))
+        };
+        let (products, wiki, items) = tokio::join!(products, wiki, items);
         let outcome = |r: WikiResult| match r {
             Ok(hits) => (Ok(Some(hits)), false),
             Err(e) => {
@@ -340,22 +373,15 @@ impl ImageSearch {
 
         let mut sources = Vec::new();
         let mut candidates = Vec::new();
-        // Encyclopedia lead images first, then products, then Commons files.
-        let mut lead_files = Vec::new();
-        if let Some((r, t)) = lead {
-            let (r, busy) = outcome(r);
-            let (hits, st) = status(WIKIPEDIA, r, busy, t);
-            sources.push(st);
-            for hit in hits {
-                let key = hit.file.replace('_', " ");
-                lead_files.push(key.clone());
-                candidates.push(CandidateView {
-                    key,
-                    title: hit.title.clone(),
-                    subtitle: None,
-                    source: WIKIPEDIA.name,
-                    token: self.remember(Candidate::Wiki(hit)),
-                });
+        // Wikidata and encyclopedia images first, then products, then
+        // Commons files, then bundled graphics.
+        let mut seen = Vec::new();
+        for (info, result) in [(WIKIDATA, items), (WIKIPEDIA, lead)] {
+            if let Some((r, t)) = result {
+                let (r, busy) = outcome(r);
+                let (hits, st) = status(info, r, busy, t);
+                sources.push(st);
+                self.add_wiki(&mut candidates, &mut seen, info, hits);
             }
         }
         if let Some(((r, busy), t)) = products {
@@ -375,17 +401,20 @@ impl ImageSearch {
             let (r, busy) = outcome(r);
             let (hits, st) = status(COMMONS, r, busy, t);
             sources.push(st);
-            for hit in hits.into_iter().take(6) {
-                let key = hit.file.replace('_', " ");
-                if lead_files.contains(&key) {
-                    continue;
-                }
+            let hits = hits.into_iter().take(6).collect();
+            self.add_wiki(&mut candidates, &mut seen, COMMONS, hits);
+        }
+        if which.openmoji() {
+            let hits = openmoji::search(query, lang);
+            let (hits, st) = status(OPENMOJI, Ok(Some(hits)), false, start.elapsed());
+            sources.push(st);
+            for e in hits {
                 candidates.push(CandidateView {
-                    key,
-                    title: hit.title.clone(),
+                    key: format!("openmoji:{}", e.hexcode),
+                    title: e.name(lang).to_owned(),
                     subtitle: None,
-                    source: COMMONS.name,
-                    token: self.remember(Candidate::Wiki(hit)),
+                    source: OPENMOJI.name,
+                    token: self.remember(Candidate::Emoji(e)),
                 });
             }
         }
@@ -393,6 +422,31 @@ impl ImageSearch {
             candidates,
             sources,
         })
+    }
+
+    /// Adds Wikimedia hits, skipping files already offered by a better
+    /// ranked source.
+    fn add_wiki(
+        &self,
+        out: &mut Vec<CandidateView>,
+        seen: &mut Vec<String>,
+        info: SourceInfo,
+        hits: Vec<wikimedia::Hit>,
+    ) {
+        for hit in hits {
+            let key = hit.file.replace('_', " ");
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key.clone());
+            out.push(CandidateView {
+                key,
+                title: hit.title.clone(),
+                subtitle: hit.description.clone(),
+                source: info.name,
+                token: self.remember(Candidate::Wiki(hit)),
+            });
+        }
     }
 
     /// The site icon of an enabled source, as a small PNG. Fetched from the
@@ -429,6 +483,12 @@ impl ImageSearch {
     /// Fetches and re-encodes a source's icon, bypassing the cache.
     pub async fn fetch_icon(&self, info: SourceInfo) -> Result<Bytes, String> {
         let bytes = match (info.id, &self.wiki, &self.lookup) {
+            ("openmoji", _, _) => openmoji::get(OPENMOJI_ICON)
+                .and_then(openmoji::Emoji::png)
+                .map(Bytes::from)
+                .ok_or_else(|| "not rendered".to_owned())
+                .map(Some),
+            ("wikidata", Some(w), _) => w.wikidata_icon().await.map_err(|e| e.to_string()),
             ("wikipedia", Some(w), _) => w.wikipedia_icon().await.map_err(|e| e.to_string()),
             ("commons", Some(w), _) => w.commons_icon().await.map_err(|e| e.to_string()),
             ("products", _, Some(l)) => l.icon().await.map_err(|e| e.to_string()),
@@ -455,6 +515,10 @@ impl ImageSearch {
                 let w = self.wiki.as_ref().ok_or(SearchError::Upstream)?;
                 w.thumb(&hit).await.map_err(|_| SearchError::Upstream)?
             }
+            Candidate::Emoji(e) => tokio::task::spawn_blocking(|| e.png())
+                .await
+                .map_err(|_| SearchError::Upstream)?
+                .map(Bytes::from),
         };
         let bytes = bytes.ok_or(SearchError::Upstream)?;
         tokio::task::spawn_blocking(move || images::process_to(&bytes, images::THUMB_DIM))
@@ -488,6 +552,20 @@ impl ImageSearch {
                     id,
                     details: details(hit.brand.as_deref(), hit.quantity.as_deref()),
                     barcode: Some(hit.barcode),
+                })
+            }
+            Candidate::Emoji(e) => {
+                let png = tokio::task::spawn_blocking(|| e.png())
+                    .await
+                    .map_err(|_| SearchError::Upstream)?
+                    .ok_or(SearchError::Upstream)?;
+                let id = images
+                    .store_with_source(png.into(), Some(e.source()))
+                    .await?;
+                Ok(Imported {
+                    id,
+                    barcode: None,
+                    details: None,
                 })
             }
             Candidate::Wiki(hit) => {

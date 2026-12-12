@@ -69,18 +69,25 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
     // One request per source, so a slow source does not hold back the
     // others; each source's state is shown while the search runs.
     let search = move || {
-        let q = query.get_untracked();
+        // Also called after an await, when the dialog may be gone.
+        let Some(q) = query.try_get_untracked() else {
+            return;
+        };
         if q.trim().is_empty() {
             return;
         }
-        generation.update(|g| *g += 1);
-        let this = generation.get_untracked();
+        let Some(this) = generation.try_update(|g| {
+            *g += 1;
+            *g
+        }) else {
+            return;
+        };
         spawn_local(async move {
-            let list = match sources.get_untracked() {
+            let list = match sources.try_get_untracked().flatten() {
                 Some(l) => l,
                 None => match api::image_sources().await {
                     Ok(l) => {
-                        sources.set(Some(l.clone()));
+                        sources.try_set(Some(l.clone()));
                         l
                     }
                     Err(e) => {
@@ -92,7 +99,9 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                     }
                 },
             };
-            if generation.get_untracked() != this {
+            // The dialog may have closed (disposing its signals) or a newer
+            // search replaced this one.
+            if generation.try_get_untracked() != Some(this) {
                 return;
             }
             phase.set(Phase::Results(
@@ -103,11 +112,10 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                 let q = q.clone();
                 spawn_local(async move {
                     let result = api::search_images(&q, t.lang, &source.id).await;
-                    // A newer search replaced this one.
-                    if generation.get_untracked() != this {
+                    if generation.try_get_untracked() != Some(this) {
                         return;
                     }
-                    phase.update(|p| {
+                    phase.try_update(|p| {
                         let Phase::Results(candidates, states) = p else {
                             return;
                         };
@@ -125,9 +133,15 @@ pub fn ImageSearch(item: ItemId, name: String, open: RwSignal<bool>) -> impl Int
                         if let Some((_, st)) = states.iter_mut().find(|(s, _)| s.id == source.id) {
                             *st = state;
                         }
+                        // The same image from two sources: keep the better
+                        // ranked one, whichever answered first.
                         for c in found {
-                            if !candidates.iter().any(|x| x.key == c.key) {
-                                candidates.push(c);
+                            match candidates.iter_mut().find(|x| x.key == c.key) {
+                                Some(x) if rank(states, &c.source) < rank(states, &x.source) => {
+                                    *x = c;
+                                }
+                                Some(_) => {}
+                                None => candidates.push(c),
                             }
                         }
                         candidates.sort_by_key(|c| rank(states, &c.source));

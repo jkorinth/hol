@@ -1,0 +1,4500 @@
+[
+ {
+  "hexcode": "1F41F",
+  "name": {
+   "en": "fish",
+   "de": "Fisch"
+  },
+  "author": "Selina Bauder",
+  "keywords": {
+   "en": [
+    "fish",
+    "animal",
+    "dinner",
+    "fishes",
+    "fishing",
+    "pisces",
+    "zodiac",
+    "swim",
+    "water"
+   ],
+   "de": [
+    "Fisch",
+    "Aquarium",
+    "Fische",
+    "Meehr",
+    "Sternzeichen",
+    "Tier",
+    "Tierkreis"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F419",
+  "name": {
+   "en": "octopus",
+   "de": "Oktopus"
+  },
+  "author": "Selina Bauder",
+  "keywords": {
+   "en": [
+    "octopus",
+    "animal",
+    "creature",
+    "ocean",
+    "swim",
+    "water"
+   ],
+   "de": [
+    "Oktopus",
+    "Krake",
+    "Meer",
+    "Tier",
+    "Tintenfisch"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F980",
+  "name": {
+   "en": "crab",
+   "de": "Krebs"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "crab",
+    "cancer",
+    "zodiac"
+   ],
+   "de": [
+    "Krebs",
+    "Krabbe",
+    "Meer",
+    "Sternzeichen",
+    "Strand",
+    "Tierkreis"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F99E",
+  "name": {
+   "en": "lobster",
+   "de": "Hummer"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "lobster",
+    "animal",
+    "bisque",
+    "claws",
+    "seafood"
+   ],
+   "de": [
+    "Hummer",
+    "Lobster",
+    "Meeresfrucht",
+    "Meeresfrüchte",
+    "Meerestier",
+    "Scheren",
+    "Tier"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F990",
+  "name": {
+   "en": "shrimp",
+   "de": "Garnele"
+  },
+  "author": "Robert Winslow",
+  "keywords": {
+   "en": [
+    "shrimp",
+    "food",
+    "shellfish",
+    "small",
+    "swim",
+    "animal",
+    "water"
+   ],
+   "de": [
+    "Garnele",
+    "Gourmet",
+    "Krustentier",
+    "Meeresfrucht",
+    "Shrimp"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F991",
+  "name": {
+   "en": "squid",
+   "de": "Tintenfisch"
+  },
+  "author": "Selina Bauder",
+  "keywords": {
+   "en": [
+    "squid",
+    "animal",
+    "food",
+    "mollusk",
+    "swim",
+    "water"
+   ],
+   "de": [
+    "Tintenfisch",
+    "Kalmar",
+    "Tier"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9AA",
+  "name": {
+   "en": "oyster",
+   "de": "Auster"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "oyster",
+    "diving",
+    "pearl",
+    "shell"
+   ],
+   "de": [
+    "Auster",
+    "Meer",
+    "Muschel",
+    "Perle",
+    "tauchen",
+    "Tier"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F490",
+  "name": {
+   "en": "bouquet",
+   "de": "Blumenstrauß"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "bouquet",
+    "anniversary",
+    "birthday",
+    "date",
+    "flower",
+    "love",
+    "plant",
+    "romance",
+    "present",
+    "tulip"
+   ],
+   "de": [
+    "Blumenstrauß",
+    "Blumen",
+    "Bouquet"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F339",
+  "name": {
+   "en": "rose",
+   "de": "Rose"
+  },
+  "author": "Hilda Kalyoncu",
+  "keywords": {
+   "en": [
+    "rose",
+    "beauty",
+    "elegant",
+    "flower",
+    "love",
+    "plant",
+    "red",
+    "valentine",
+    "nature",
+    "present",
+    "valentines day"
+   ],
+   "de": [
+    "Rose",
+    "Blume",
+    "Blüte",
+    "Pflanze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F33B",
+  "name": {
+   "en": "sunflower",
+   "de": "Sonnenblume"
+  },
+  "author": "Hilda Kalyoncu",
+  "keywords": {
+   "en": [
+    "sunflower",
+    "flower",
+    "outdoors",
+    "plant",
+    "sun",
+    "yellow",
+    "summer"
+   ],
+   "de": [
+    "Sonnenblume",
+    "Blume",
+    "Blüte",
+    "Pflanze",
+    "Sonne"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F337",
+  "name": {
+   "en": "tulip",
+   "de": "Tulpe"
+  },
+  "author": "Hilda Kalyoncu",
+  "keywords": {
+   "en": [
+    "tulip",
+    "blossom",
+    "flower",
+    "growth",
+    "plant",
+    "pink",
+    "eastern"
+   ],
+   "de": [
+    "Tulpe",
+    "Blume",
+    "Blüte",
+    "Pflanze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F331",
+  "name": {
+   "en": "seedling",
+   "de": "Spross"
+  },
+  "author": "Hilda Kalyoncu",
+  "keywords": {
+   "en": [
+    "seedling",
+    "plant",
+    "sapling",
+    "sprout",
+    "young",
+    "farming",
+    "growing",
+    "green",
+    "leaf",
+    "leaves"
+   ],
+   "de": [
+    "Spross",
+    "junge Pflanze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAB4",
+  "name": {
+   "en": "potted plant",
+   "de": "Topfpflanze"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "potted plant",
+    "decor",
+    "grow",
+    "house",
+    "nurturing",
+    "plant",
+    "pot",
+    "potted"
+   ],
+   "de": [
+    "Topfpflanze",
+    "Dekor",
+    "Grünpflanze",
+    "Haus",
+    "Pflanze",
+    "pflegen",
+    "wachsen",
+    "Zimmerpflanze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F33E",
+  "name": {
+   "en": "sheaf of rice",
+   "de": "Reisähre"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "sheaf of rice",
+    "ear",
+    "grain",
+    "grains",
+    "plant",
+    "rice",
+    "sheaf"
+   ],
+   "de": [
+    "Reisähre",
+    "Ähre",
+    "Pflanze",
+    "Reis",
+    "Reispflanze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F33F",
+  "name": {
+   "en": "herb",
+   "de": "Kräuter"
+  },
+  "author": "Hilda Kalyoncu",
+  "keywords": {
+   "en": [
+    "herb",
+    "leaf",
+    "plant",
+    "green",
+    "leaves"
+   ],
+   "de": [
+    "Kräuter",
+    "Blätter",
+    "Pflanze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F344",
+  "name": {
+   "en": "mushroom",
+   "de": "Fliegenpilz"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "mushroom",
+    "fungus",
+    "toadstool"
+   ],
+   "de": [
+    "Fliegenpilz",
+    "giftig",
+    "Pilz"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F347",
+  "name": {
+   "en": "grapes",
+   "de": "Trauben"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "grapes",
+    "dionysus",
+    "fruit",
+    "grape"
+   ],
+   "de": [
+    "Trauben",
+    "Frucht",
+    "Obst",
+    "Traube",
+    "Wein"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F348",
+  "name": {
+   "en": "melon",
+   "de": "Honigmelone"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "melon",
+    "cantaloupe",
+    "fruit"
+   ],
+   "de": [
+    "Honigmelone",
+    "cantaloupe",
+    "Frucht",
+    "Melone",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F349",
+  "name": {
+   "en": "watermelon",
+   "de": "Wassermelone"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "watermelon",
+    "fruit",
+    "melon",
+    "red"
+   ],
+   "de": [
+    "Wassermelone",
+    "Frucht",
+    "Melone",
+    "Obst",
+    "Wasser"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34A",
+  "name": {
+   "en": "tangerine",
+   "de": "Mandarine"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "tangerine",
+    "c",
+    "citrus",
+    "fruit",
+    "nectarine",
+    "orange",
+    "vitamin"
+   ],
+   "de": [
+    "Mandarine",
+    "Apfelsine",
+    "Frucht",
+    "Obst",
+    "Orange",
+    "Vitamin"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34B",
+  "name": {
+   "en": "lemon",
+   "de": "Zitrone"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "lemon",
+    "citrus",
+    "fruit",
+    "sour",
+    "yellow"
+   ],
+   "de": [
+    "Zitrone",
+    "Frucht",
+    "Obst",
+    "sauer",
+    "Zitrusfrucht"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34B-200D-1F7E9",
+  "name": {
+   "en": "lime",
+   "de": "Limette"
+  },
+  "author": "Annika Raue",
+  "keywords": {
+   "en": [
+    "lime",
+    "acidity",
+    "citrus",
+    "cocktail",
+    "fruit",
+    "garnish",
+    "key",
+    "margarita",
+    "mojito",
+    "refreshing",
+    "salsa",
+    "sour",
+    "tangy",
+    "tequila",
+    "tropical",
+    "zest"
+   ],
+   "de": [
+    "Limette",
+    "Cocktail",
+    "Essen",
+    "Frucht",
+    "Obst",
+    "Saft",
+    "sauer",
+    "Tequila",
+    "tropisch",
+    "Zitrusfrucht"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34C",
+  "name": {
+   "en": "banana",
+   "de": "Banane"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "banana",
+    "fruit",
+    "potassium",
+    "yellow"
+   ],
+   "de": [
+    "Banane",
+    "Frucht",
+    "Obst",
+    "Schale"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34D",
+  "name": {
+   "en": "pineapple",
+   "de": "Ananas"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "pineapple",
+    "colada",
+    "fruit",
+    "pina",
+    "tropical"
+   ],
+   "de": [
+    "Ananas",
+    "Frucht",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F96D",
+  "name": {
+   "en": "mango",
+   "de": "Mango"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "mango",
+    "food",
+    "fruit",
+    "tropical"
+   ],
+   "de": [
+    "Mango",
+    "Essen",
+    "Frucht",
+    "Früchte",
+    "Obst",
+    "Shaker",
+    "tropisch"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34E",
+  "name": {
+   "en": "red apple",
+   "de": "roter Apfel"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "red apple",
+    "apple",
+    "diet",
+    "food",
+    "fruit",
+    "health",
+    "red",
+    "ripe"
+   ],
+   "de": [
+    "roter Apfel",
+    "Apfel",
+    "Frucht",
+    "Obst",
+    "rot"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F34F",
+  "name": {
+   "en": "green apple",
+   "de": "grüner Apfel"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "green apple",
+    "apple",
+    "fruit",
+    "green"
+   ],
+   "de": [
+    "grüner Apfel",
+    "Apfel",
+    "Frucht",
+    "gesund",
+    "grün",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F350",
+  "name": {
+   "en": "pear",
+   "de": "Birne"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "pear",
+    "fruit",
+    "green"
+   ],
+   "de": [
+    "Birne",
+    "Frucht",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F351",
+  "name": {
+   "en": "peach",
+   "de": "Pfirsich"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "peach",
+    "fruit",
+    "pink",
+    "red"
+   ],
+   "de": [
+    "Pfirsich",
+    "Frucht",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F352",
+  "name": {
+   "en": "cherries",
+   "de": "Kirschen"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "cherries",
+    "berries",
+    "cherry",
+    "fruit",
+    "red"
+   ],
+   "de": [
+    "Kirschen",
+    "Frucht",
+    "Kirsche",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F353",
+  "name": {
+   "en": "strawberry",
+   "de": "Erdbeere"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "strawberry",
+    "berry",
+    "fruit"
+   ],
+   "de": [
+    "Erdbeere",
+    "Beere",
+    "Essen",
+    "Frucht",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD0",
+  "name": {
+   "en": "blueberries",
+   "de": "Blaubeeren"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "blueberries",
+    "berries",
+    "berry",
+    "bilberry",
+    "blue",
+    "blueberry",
+    "food",
+    "fruit"
+   ],
+   "de": [
+    "Blaubeeren",
+    "Beere",
+    "blau",
+    "Blaubeere",
+    "Essen",
+    "Frucht",
+    "Heidelbeere",
+    "Heidelbeeren",
+    "Lebensmittel",
+    "Nahrung",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F95D",
+  "name": {
+   "en": "kiwi fruit",
+   "de": "Kiwi"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "kiwi fruit",
+    "food",
+    "fruit",
+    "kiwi",
+    "green"
+   ],
+   "de": [
+    "Kiwi",
+    "Frucht",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F345",
+  "name": {
+   "en": "tomato",
+   "de": "Tomate"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "tomato",
+    "food",
+    "fruit",
+    "vegetable",
+    "red"
+   ],
+   "de": [
+    "Tomate",
+    "Essen",
+    "Gemüse",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD2",
+  "name": {
+   "en": "olive",
+   "de": "Olive"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "olive",
+    "food"
+   ],
+   "de": [
+    "Olive",
+    "Essen",
+    "grün",
+    "Lebensmittel",
+    "Nahrung",
+    "Olivenöl",
+    "Olivenzweig",
+    "Zweig"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F965",
+  "name": {
+   "en": "coconut",
+   "de": "Kokosnuss"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "coconut",
+    "colada",
+    "palm",
+    "piña",
+    "nut"
+   ],
+   "de": [
+    "Kokosnuss",
+    "Colada",
+    "Essen",
+    "Frucht",
+    "Palme",
+    "Piña"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F951",
+  "name": {
+   "en": "avocado",
+   "de": "Avocado"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "avocado",
+    "food",
+    "fruit"
+   ],
+   "de": [
+    "Avocado",
+    "Essen",
+    "Frucht"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F346",
+  "name": {
+   "en": "eggplant",
+   "de": "Aubergine"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "eggplant",
+    "aubergine",
+    "vegetable",
+    "purple"
+   ],
+   "de": [
+    "Aubergine",
+    "Gemüse"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F954",
+  "name": {
+   "en": "potato",
+   "de": "Kartoffel"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "potato",
+    "food",
+    "vegetable"
+   ],
+   "de": [
+    "Kartoffel",
+    "Essen",
+    "Gemüse"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F955",
+  "name": {
+   "en": "carrot",
+   "de": "Karotte"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "carrot",
+    "food",
+    "vegetable"
+   ],
+   "de": [
+    "Karotte",
+    "Gemüse",
+    "Möhre",
+    "Mohrrübe"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F33D",
+  "name": {
+   "en": "ear of corn",
+   "de": "Maiskolben"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "ear of corn",
+    "corn",
+    "crops",
+    "ear",
+    "farm",
+    "maize",
+    "maze",
+    "yellow"
+   ],
+   "de": [
+    "Maiskolben",
+    "Gemüse",
+    "Mais"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F336",
+  "name": {
+   "en": "hot pepper",
+   "de": "Peperoni"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "hot pepper",
+    "hot",
+    "pepper",
+    "red"
+   ],
+   "de": [
+    "Peperoni",
+    "Chili",
+    "Paprika",
+    "Pfeffer",
+    "Pflanze",
+    "scharf"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD1",
+  "name": {
+   "en": "bell pepper",
+   "de": "Paprika"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "bell pepper",
+    "bell",
+    "capsicum",
+    "food",
+    "pepper",
+    "vegetable"
+   ],
+   "de": [
+    "Paprika",
+    "Essen",
+    "Gemüse",
+    "Gemüsepaprika",
+    "grün",
+    "Lebensmittel",
+    "Nahrung",
+    "Peperoni"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F952",
+  "name": {
+   "en": "cucumber",
+   "de": "Gurke"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "cucumber",
+    "food",
+    "pickle",
+    "vegetable"
+   ],
+   "de": [
+    "Gurke",
+    "Essen",
+    "Gemüse",
+    "Scheiben"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F96C",
+  "name": {
+   "en": "leafy green",
+   "de": "Blattgemüse"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "leafy green",
+    "bok",
+    "burgers",
+    "cabbage",
+    "choy",
+    "green",
+    "kale",
+    "leafy",
+    "lettuce",
+    "salad"
+   ],
+   "de": [
+    "Blattgemüse",
+    "blattgrün",
+    "Essen",
+    "Gemüse",
+    "Grünkohl",
+    "Grünzeug",
+    "Kohl",
+    "Kraut",
+    "Mangold",
+    "Pak Choi",
+    "Pok Choi",
+    "Salat",
+    "Salatblatt",
+    "Spinat"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F966",
+  "name": {
+   "en": "broccoli",
+   "de": "Brokkoli"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "broccoli",
+    "cabbage",
+    "wild"
+   ],
+   "de": [
+    "Brokkoli",
+    "Broccoli",
+    "essen",
+    "Gemüse",
+    "Gemüsekohl",
+    "Kohl"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C4",
+  "name": {
+   "en": "garlic",
+   "de": "Knoblauch"
+  },
+  "author": "Yasmin Abdullahi",
+  "keywords": {
+   "en": [
+    "garlic",
+    "flavoring"
+   ],
+   "de": [
+    "Knoblauch",
+    "Essen",
+    "Geschmack",
+    "Lebensmittel",
+    "Nahrung",
+    "Würze",
+    "Zutat"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C5",
+  "name": {
+   "en": "onion",
+   "de": "Zwiebel"
+  },
+  "author": "Yasmin Abdullahi",
+  "keywords": {
+   "en": [
+    "onion",
+    "flavoring"
+   ],
+   "de": [
+    "Zwiebel",
+    "Essen",
+    "Geschmack",
+    "Gewürz",
+    "Lebensmittel",
+    "Nahrung",
+    "Würze"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F95C",
+  "name": {
+   "en": "peanuts",
+   "de": "Erdnuss"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "peanuts",
+    "food",
+    "nut",
+    "peanut",
+    "vegetable"
+   ],
+   "de": [
+    "Erdnuss",
+    "Essen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD8",
+  "name": {
+   "en": "beans",
+   "de": "Bohnen"
+  },
+  "author": "Jana Junk",
+  "keywords": {
+   "en": [
+    "beans",
+    "food",
+    "kidney",
+    "legume",
+    "small"
+   ],
+   "de": [
+    "Bohnen",
+    "Bohne",
+    "Essen",
+    "Gemüse",
+    "Hülsenfrucht",
+    "Kidney-Bohne",
+    "Kidneybohne",
+    "Lebensmittel"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F330",
+  "name": {
+   "en": "chestnut",
+   "de": "Kastanie"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "chestnut",
+    "almond",
+    "plant"
+   ],
+   "de": [
+    "Kastanie",
+    "Marone"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FADA",
+  "name": {
+   "en": "ginger root",
+   "de": "Ingwer"
+  },
+  "author": "Jennifer Zhu",
+  "keywords": {
+   "en": [
+    "ginger root",
+    "beer",
+    "ginger",
+    "health",
+    "herb",
+    "natural",
+    "root",
+    "spice"
+   ],
+   "de": [
+    "Ingwer",
+    "gesund",
+    "Gewürz",
+    "Ginger Ale",
+    "Ingwerbier",
+    "scharf",
+    "Wurzel",
+    "würzig"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FADB",
+  "name": {
+   "en": "pea pod",
+   "de": "Erbsenschote"
+  },
+  "author": "Sonja Partheymüller",
+  "keywords": {
+   "en": [
+    "pea pod",
+    "beans",
+    "beanstalk",
+    "edamame",
+    "legume",
+    "pea",
+    "pod",
+    "soybean",
+    "vegetable",
+    "veggie"
+   ],
+   "de": [
+    "Erbsenschote",
+    "Bohne",
+    "Edamame",
+    "Erbse",
+    "Erbsen",
+    "Essen",
+    "Gemüse",
+    "Hülsenfrucht",
+    "Hülsenfrüchte",
+    "Schote"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F344-200D-1F7EB",
+  "name": {
+   "en": "brown mushroom",
+   "de": "brauner Pilz"
+  },
+  "author": "Annika Raue",
+  "keywords": {
+   "en": [
+    "brown mushroom",
+    "food",
+    "fungi",
+    "fungus",
+    "mushroom",
+    "nature",
+    "pizza",
+    "portobello",
+    "shiitake",
+    "shroom",
+    "spore",
+    "sprout",
+    "toppings",
+    "truffle",
+    "vegetable",
+    "vegetarian",
+    "veggie"
+   ],
+   "de": [
+    "brauner Pilz",
+    "braun",
+    "Essen",
+    "Fungus",
+    "Gemüse",
+    "Lebensmittel",
+    "Natur",
+    "Pflanze",
+    "Pilz",
+    "Wald"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FADC",
+  "name": {
+   "en": "root vegetable",
+   "de": "Wurzelgemüse"
+  },
+  "author": "Daniel Utz",
+  "keywords": {
+   "en": [
+    "root vegetable",
+    "beet",
+    "food",
+    "garden",
+    "radish",
+    "root",
+    "salad",
+    "turnip",
+    "vegetable",
+    "vegetarian"
+   ],
+   "de": [
+    "Wurzelgemüse",
+    "Bete",
+    "Garten",
+    "Gemüse",
+    "Rote Bete",
+    "Rübe",
+    "Wurzel"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F35E",
+  "name": {
+   "en": "bread",
+   "de": "Brot"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "bread",
+    "carbs",
+    "food",
+    "grain",
+    "loaf",
+    "restaurant",
+    "toast",
+    "wheat"
+   ],
+   "de": [
+    "Brot",
+    "Brotlaib",
+    "Essen",
+    "Kohlenhydrate",
+    "Laib Brot",
+    "Toast",
+    "Weißbrot",
+    "Weizen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F950",
+  "name": {
+   "en": "croissant",
+   "de": "Croissant"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "croissant",
+    "bread",
+    "breakfast",
+    "crescent",
+    "food",
+    "french",
+    "roll"
+   ],
+   "de": [
+    "Croissant",
+    "Corissant",
+    "französisch",
+    "Frühstück",
+    "Frühstückshörnchen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F956",
+  "name": {
+   "en": "baguette bread",
+   "de": "Baguette"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "baguette bread",
+    "baguette",
+    "bread",
+    "food",
+    "french"
+   ],
+   "de": [
+    "Baguette",
+    "Brot",
+    "französisch",
+    "Frühstück"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD3",
+  "name": {
+   "en": "flatbread",
+   "de": "Fladenbrot"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "flatbread",
+    "arepa",
+    "bread",
+    "food",
+    "gordita",
+    "lavash",
+    "naan",
+    "pita"
+   ],
+   "de": [
+    "Fladenbrot",
+    "Arepa",
+    "Brot",
+    "Essen",
+    "Lavasch",
+    "Lebensmittel",
+    "Naan",
+    "Nahrung",
+    "Pita"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F968",
+  "name": {
+   "en": "pretzel",
+   "de": "Brezel"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "pretzel",
+    "convoluted",
+    "twisted"
+   ],
+   "de": [
+    "Brezel",
+    "brezel",
+    "brezen",
+    "brezn",
+    "essen",
+    "gedreht",
+    "oktoberfest"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F96F",
+  "name": {
+   "en": "bagel",
+   "de": "Bagel"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "bagel",
+    "bakery",
+    "bread",
+    "breakfast",
+    "schmear"
+   ],
+   "de": [
+    "Bagel",
+    "Bäckerei",
+    "Backwaren",
+    "Brötchen",
+    "Essen",
+    "Frühstück",
+    "Pausenbrot"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F95E",
+  "name": {
+   "en": "pancakes",
+   "de": "Pfannkuchen"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "pancakes",
+    "breakfast",
+    "crêpe",
+    "food",
+    "hotcake",
+    "pancake"
+   ],
+   "de": [
+    "Pfannkuchen",
+    "Crepe",
+    "Eierpfannkuchen",
+    "Essen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C7",
+  "name": {
+   "en": "waffle",
+   "de": "Waffel"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "waffle",
+    "breakfast",
+    "indecisive",
+    "iron"
+   ],
+   "de": [
+    "Waffel",
+    "Essen",
+    "Lebensmittel",
+    "Nahrung",
+    "Waffel mit Butter"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C0",
+  "name": {
+   "en": "cheese wedge",
+   "de": "Käsestück"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "cheese wedge",
+    "cheese",
+    "wedge"
+   ],
+   "de": [
+    "Käsestück",
+    "Käse"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F356",
+  "name": {
+   "en": "meat on bone",
+   "de": "Fleischhachse"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "meat on bone",
+    "bone",
+    "meat"
+   ],
+   "de": [
+    "Fleischhachse",
+    "Fleisch",
+    "Knochen",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F357",
+  "name": {
+   "en": "poultry leg",
+   "de": "Hähnchenschenkel"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "poultry leg",
+    "bone",
+    "chicken",
+    "drumstick",
+    "hungry",
+    "leg",
+    "poultry",
+    "turkey"
+   ],
+   "de": [
+    "Hähnchenschenkel",
+    "Fleisch",
+    "Geflügel",
+    "Hühnerbein",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F969",
+  "name": {
+   "en": "cut of meat",
+   "de": "Fleischstück"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "cut of meat",
+    "chop",
+    "cut",
+    "lambchop",
+    "meat",
+    "porkchop",
+    "red",
+    "steak"
+   ],
+   "de": [
+    "Fleischstück",
+    "essen",
+    "Fleisch",
+    "Kotelett",
+    "Lammkotelett",
+    "rot",
+    "Schnitzel",
+    "Schweinekotelett",
+    "Steak"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F953",
+  "name": {
+   "en": "bacon",
+   "de": "Bacon"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "bacon",
+    "breakfast",
+    "food",
+    "meat"
+   ],
+   "de": [
+    "Bacon",
+    "Essen",
+    "Frühstücksspeck",
+    "Speck",
+    "Speckstreifen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F354",
+  "name": {
+   "en": "hamburger",
+   "de": "Hamburger"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "hamburger",
+    "burger",
+    "eat",
+    "fast",
+    "food",
+    "hungry"
+   ],
+   "de": [
+    "Hamburger",
+    "Burger",
+    "Fast Food",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F35F",
+  "name": {
+   "en": "french fries",
+   "de": "Pommes frites"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "french fries",
+    "fast",
+    "food",
+    "french",
+    "fries"
+   ],
+   "de": [
+    "Pommes frites",
+    "Fritten",
+    "Pommes",
+    "Pommes Frites"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F355",
+  "name": {
+   "en": "pizza",
+   "de": "Pizza"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "pizza",
+    "cheese",
+    "food",
+    "hungry",
+    "pepperoni",
+    "slice"
+   ],
+   "de": [
+    "Pizza",
+    "Pizzastück",
+    "Pizzeria"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F32D",
+  "name": {
+   "en": "hot dog",
+   "de": "Hotdog"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "hot dog",
+    "dog",
+    "frankfurter",
+    "hot",
+    "hotdog",
+    "sausage"
+   ],
+   "de": [
+    "Hotdog",
+    "Essen",
+    "Frankfurter",
+    "Hot Dog",
+    "Wurst",
+    "Würstchen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F96A",
+  "name": {
+   "en": "sandwich",
+   "de": "Sandwich"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "sandwich",
+    "bread"
+   ],
+   "de": [
+    "Sandwich",
+    "brot",
+    "Brot",
+    "essen",
+    "sandwich"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F32E",
+  "name": {
+   "en": "taco",
+   "de": "Taco"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "taco",
+    "mexican"
+   ],
+   "de": [
+    "Taco",
+    "Essen",
+    "mexikanisch"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F32F",
+  "name": {
+   "en": "burrito",
+   "de": "Burrito"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "burrito",
+    "mexican",
+    "wrap"
+   ],
+   "de": [
+    "Burrito",
+    "essen",
+    "mexikanisch"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD4",
+  "name": {
+   "en": "tamale",
+   "de": "Tamale"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "tamale",
+    "food",
+    "mexican",
+    "pamonha",
+    "wrapped"
+   ],
+   "de": [
+    "Tamale",
+    "Burrito",
+    "eingewickelt",
+    "Essen",
+    "Lebensmittel",
+    "mexikanisch",
+    "Streetfood",
+    "Wrap"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F959",
+  "name": {
+   "en": "stuffed flatbread",
+   "de": "Döner"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "stuffed flatbread",
+    "falafel",
+    "flatbread",
+    "food",
+    "gyro",
+    "kebab",
+    "stuffed"
+   ],
+   "de": [
+    "Döner",
+    "Döner Kebab",
+    "Falafel",
+    "Wrap"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C6",
+  "name": {
+   "en": "falafel",
+   "de": "Falafel"
+  },
+  "author": "Corvin Kraasch",
+  "keywords": {
+   "en": [
+    "falafel",
+    "chickpea",
+    "meatball",
+    "hummus",
+    "pita"
+   ],
+   "de": [
+    "Falafel",
+    "Bällchen",
+    "Essen",
+    "Fleischbällchen",
+    "Kichererbsen",
+    "Lebensmittel",
+    "Nahrung"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F95A",
+  "name": {
+   "en": "egg",
+   "de": "Ei"
+  },
+  "author": "Niklas Kuntz",
+  "keywords": {
+   "en": [
+    "egg",
+    "breakfast",
+    "food"
+   ],
+   "de": [
+    "Ei",
+    "Frühstück",
+    "Frühstücksei"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F373",
+  "name": {
+   "en": "cooking",
+   "de": "Spiegelei in Bratpfanne"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "cooking",
+    "breakfast",
+    "easy",
+    "egg",
+    "fry",
+    "frying",
+    "over",
+    "pan",
+    "restaurant",
+    "side",
+    "sunny",
+    "up"
+   ],
+   "de": [
+    "Spiegelei in Bratpfanne",
+    "braten",
+    "Bratpfanne",
+    "Kochen",
+    "Pfanne",
+    "Spiegelei"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F958",
+  "name": {
+   "en": "shallow pan of food",
+   "de": "Pfannengericht"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "shallow pan of food",
+    "casserole",
+    "food",
+    "paella",
+    "pan",
+    "shallow"
+   ],
+   "de": [
+    "Pfannengericht",
+    "Essen",
+    "Paella",
+    "Reispfanne"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F372",
+  "name": {
+   "en": "pot of food",
+   "de": "Topf mit Essen"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "pot of food",
+    "food",
+    "pot",
+    "soup",
+    "stew"
+   ],
+   "de": [
+    "Topf mit Essen",
+    "Eintopf",
+    "Gericht",
+    "Schüssel",
+    "Suppe"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD5",
+  "name": {
+   "en": "fondue",
+   "de": "Fondue"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "fondue",
+    "cheese",
+    "chocolate",
+    "food",
+    "melted",
+    "pot",
+    "ski"
+   ],
+   "de": [
+    "Fondue",
+    "Essen",
+    "geschmolzen",
+    "Käse",
+    "Schokolade",
+    "schweizerisch",
+    "Topf"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F963",
+  "name": {
+   "en": "bowl with spoon",
+   "de": "Schüssel mit Löffel"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "bowl with spoon",
+    "bowl",
+    "breakfast",
+    "cereal",
+    "congee",
+    "oatmeal",
+    "porridge",
+    "spoon"
+   ],
+   "de": [
+    "Schüssel mit Löffel",
+    "brei",
+    "Cerealien",
+    "essen",
+    "Frühstück",
+    "haferbrei",
+    "Reisbrei",
+    "schüssel",
+    "suppe"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F957",
+  "name": {
+   "en": "green salad",
+   "de": "Salat"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "green salad",
+    "food",
+    "green",
+    "salad"
+   ],
+   "de": [
+    "Salat",
+    "Blattgemüse",
+    "Essen",
+    "gesund",
+    "grün"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F37F",
+  "name": {
+   "en": "popcorn",
+   "de": "Popcorn"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "popcorn",
+    "corn",
+    "movie",
+    "pop"
+   ],
+   "de": [
+    "Popcorn",
+    "Kino",
+    "Snack"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C8",
+  "name": {
+   "en": "butter",
+   "de": "Butter"
+  },
+  "author": "Evelyn Soos",
+  "keywords": {
+   "en": [
+    "butter",
+    "dairy"
+   ],
+   "de": [
+    "Butter",
+    "Essen",
+    "Lebensmittel",
+    "Milchprodukt",
+    "Nahrung"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C2",
+  "name": {
+   "en": "salt",
+   "de": "Salz"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "salt",
+    "condiment",
+    "flavor",
+    "mad",
+    "salty",
+    "shaker",
+    "taste",
+    "upset"
+   ],
+   "de": [
+    "Salz",
+    "gesalzen",
+    "Geschmack",
+    "Gewürz",
+    "salzig",
+    "Salzstreuer",
+    "Würze",
+    "Zutat"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F96B",
+  "name": {
+   "en": "canned food",
+   "de": "Konserve"
+  },
+  "author": "Daniel Quiros",
+  "keywords": {
+   "en": [
+    "canned food",
+    "can",
+    "canned",
+    "food"
+   ],
+   "de": [
+    "Konserve",
+    "Büchse",
+    "Dose",
+    "essen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F371",
+  "name": {
+   "en": "bento box",
+   "de": "Bento-Box"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "bento box",
+    "bento",
+    "box",
+    "food"
+   ],
+   "de": [
+    "Bento-Box",
+    "Bento",
+    "Japanisches essen",
+    "Sushi"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F358",
+  "name": {
+   "en": "rice cracker",
+   "de": "Reiscracker"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "rice cracker",
+    "cracker",
+    "food",
+    "rice"
+   ],
+   "de": [
+    "Reiscracker",
+    "Cracker"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F359",
+  "name": {
+   "en": "rice ball",
+   "de": "Reisbällchen"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "rice ball",
+    "ball",
+    "food",
+    "japanese",
+    "rice"
+   ],
+   "de": [
+    "Reisbällchen",
+    "Essen",
+    "japanisch",
+    "Reis"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F35A",
+  "name": {
+   "en": "cooked rice",
+   "de": "Reis in Schüssel"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "cooked rice",
+    "cooked",
+    "food",
+    "rice"
+   ],
+   "de": [
+    "Reis in Schüssel",
+    "Essen",
+    "Reis"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F35B",
+  "name": {
+   "en": "curry rice",
+   "de": "Reis mit Curry"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "curry rice",
+    "curry",
+    "food",
+    "rice"
+   ],
+   "de": [
+    "Reis mit Curry",
+    "Curry",
+    "Reis"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F35C",
+  "name": {
+   "en": "steaming bowl",
+   "de": "Schüssel und Essstäbchen"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "steaming bowl",
+    "bowl",
+    "chopsticks",
+    "food",
+    "noodle",
+    "pho",
+    "ramen",
+    "soup",
+    "steaming"
+   ],
+   "de": [
+    "Schüssel und Essstäbchen",
+    "chinesisches Essen",
+    "dampfend",
+    "Eiernudeln",
+    "Nudeln",
+    "Schüssel",
+    "Stäbchen",
+    "Suppe"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F35D",
+  "name": {
+   "en": "spaghetti",
+   "de": "Spaghetti"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "spaghetti",
+    "food",
+    "meatballs",
+    "pasta",
+    "restaurant"
+   ],
+   "de": [
+    "Spaghetti",
+    "Essse",
+    "Nudeln mit Tomatensoße",
+    "Pasta",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F360",
+  "name": {
+   "en": "roasted sweet potato",
+   "de": "geröstete Süßkartoffel"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "roasted sweet potato",
+    "food",
+    "potato",
+    "roasted",
+    "sweet"
+   ],
+   "de": [
+    "geröstete Süßkartoffel",
+    "Essen",
+    "Gemüse",
+    "geröstet",
+    "Süßkartoffel"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F362",
+  "name": {
+   "en": "oden",
+   "de": "Oden"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "oden",
+    "food",
+    "kebab",
+    "restaurant",
+    "seafood",
+    "skewer",
+    "stick"
+   ],
+   "de": [
+    "Oden",
+    "japanisches Gericht",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F363",
+  "name": {
+   "en": "sushi",
+   "de": "Sushi"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "sushi",
+    "food"
+   ],
+   "de": [
+    "Sushi",
+    "japanisches Gericht",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F364",
+  "name": {
+   "en": "fried shrimp",
+   "de": "frittierte Garnele"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "fried shrimp",
+    "fried",
+    "prawn",
+    "shrimp",
+    "tempura"
+   ],
+   "de": [
+    "frittierte Garnele",
+    "Frittierte Garnele",
+    "Garnele",
+    "Restaurant",
+    "tempura"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F365",
+  "name": {
+   "en": "fish cake with swirl",
+   "de": "Fischfrikadelle"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "fish cake with swirl",
+    "cake",
+    "fish",
+    "food",
+    "pastry",
+    "restaurant",
+    "swirl"
+   ],
+   "de": [
+    "Fischfrikadelle",
+    "Fisch",
+    "Restaurant",
+    "Spirale"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F96E",
+  "name": {
+   "en": "moon cake",
+   "de": "Mondkuchen"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "moon cake",
+    "autumn",
+    "cake",
+    "festival",
+    "moon",
+    "yuèbǐng"
+   ],
+   "de": [
+    "Mondkuchen",
+    "Essen",
+    "Fest",
+    "Festival",
+    "Herbst",
+    "Kuchen",
+    "Mondfest",
+    "Pinyin",
+    "Yuebing"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F361",
+  "name": {
+   "en": "dango",
+   "de": "Dango"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "dango",
+    "dessert",
+    "japanese",
+    "skewer",
+    "stick",
+    "sweet"
+   ],
+   "de": [
+    "Dango",
+    "japanisches Gericht",
+    "Mochi-Kugeln auf einem Spieß",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F95F",
+  "name": {
+   "en": "dumpling",
+   "de": "Teigtasche"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "dumpling",
+    "empanada",
+    "gyōza",
+    "jiaozi",
+    "pierogi",
+    "potsticker"
+   ],
+   "de": [
+    "Teigtasche",
+    "chinesische Teigtasche",
+    "dumpling",
+    "empanada",
+    "Empanada",
+    "essen",
+    "Gyōza",
+    "Jiaozi",
+    "kloß",
+    "Pierogi",
+    "potsticker"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F960",
+  "name": {
+   "en": "fortune cookie",
+   "de": "Glückskeks"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "fortune cookie",
+    "cookie",
+    "fortune",
+    "prophecy"
+   ],
+   "de": [
+    "Glückskeks",
+    "essen",
+    "Prophezeiung"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F961",
+  "name": {
+   "en": "takeout box",
+   "de": "Takeaway-Schachtel"
+  },
+  "author": "Daniel Quiros",
+  "keywords": {
+   "en": [
+    "takeout box",
+    "box",
+    "chopsticks",
+    "delivery",
+    "food",
+    "oyster",
+    "pail",
+    "takeout"
+   ],
+   "de": [
+    "Takeaway-Schachtel",
+    "chinesisches essen",
+    "essen",
+    "stäbchen",
+    "Takeaway-Box"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F366",
+  "name": {
+   "en": "soft ice cream",
+   "de": "Softeis"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "soft ice cream",
+    "cream",
+    "dessert",
+    "food",
+    "ice",
+    "icecream",
+    "restaurant",
+    "serve",
+    "soft",
+    "sweet"
+   ],
+   "de": [
+    "Softeis",
+    "Eis"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F367",
+  "name": {
+   "en": "shaved ice",
+   "de": "Wassereis"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "shaved ice",
+    "dessert",
+    "ice",
+    "restaurant",
+    "shaved",
+    "sweet"
+   ],
+   "de": [
+    "Wassereis",
+    "Eis",
+    "Sorbet",
+    "zerstoßen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F368",
+  "name": {
+   "en": "ice cream",
+   "de": "Eiscreme"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "ice cream",
+    "cream",
+    "dessert",
+    "food",
+    "ice",
+    "restaurant",
+    "sweet"
+   ],
+   "de": [
+    "Eiscreme",
+    "Eis",
+    "Eisbecher",
+    "Eisdiele"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F369",
+  "name": {
+   "en": "doughnut",
+   "de": "Donut"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "doughnut",
+    "breakfast",
+    "dessert",
+    "donut",
+    "food",
+    "sweet"
+   ],
+   "de": [
+    "Donut",
+    "Doughnut",
+    "Essen",
+    "Kuchen",
+    "süß"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F36A",
+  "name": {
+   "en": "cookie",
+   "de": "Keks"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "cookie",
+    "chip",
+    "chocolate",
+    "dessert",
+    "sweet"
+   ],
+   "de": [
+    "Keks",
+    "Cookie",
+    "Plätchen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F382",
+  "name": {
+   "en": "birthday cake",
+   "de": "Geburtstagskuchen"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "birthday cake",
+    "bday",
+    "birthday",
+    "cake",
+    "celebration",
+    "dessert",
+    "happy",
+    "pastry",
+    "sweet"
+   ],
+   "de": [
+    "Geburtstagskuchen",
+    "Essen",
+    "feier",
+    "Feier",
+    "Geburtstag",
+    "Geburtstagstorte",
+    "happy birthday",
+    "kerzen",
+    "Kuchen",
+    "Lebensmittel",
+    "Torte"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F370",
+  "name": {
+   "en": "shortcake",
+   "de": "Torte"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "shortcake",
+    "cake",
+    "dessert",
+    "pastry",
+    "slice",
+    "sweet"
+   ],
+   "de": [
+    "Torte",
+    "Kuchen",
+    "Kuchenstück",
+    "Stück Torte",
+    "Tortenstück"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C1",
+  "name": {
+   "en": "cupcake",
+   "de": "Cupcake"
+  },
+  "author": "Jonas Dunkel",
+  "keywords": {
+   "en": [
+    "cupcake",
+    "bakery",
+    "dessert",
+    "sprinkles",
+    "sugar",
+    "sweet",
+    "treat"
+   ],
+   "de": [
+    "Cupcake",
+    "Bäckerei",
+    "Dessert",
+    "Essen",
+    "Gebäck",
+    "Kalorienbombe",
+    "Konditorei",
+    "Muffin",
+    "Nachspeise",
+    "Streusel",
+    "süß",
+    "Zucker"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F967",
+  "name": {
+   "en": "pie",
+   "de": "Kuchen"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "pie",
+    "apple",
+    "filling",
+    "fruit",
+    "meat",
+    "pastry",
+    "pumpkin",
+    "slice"
+   ],
+   "de": [
+    "Kuchen",
+    "Essen",
+    "Füllung",
+    "Gebäck",
+    "Pastete",
+    "Torte"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F36B",
+  "name": {
+   "en": "chocolate bar",
+   "de": "Schokoladentafel"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "chocolate bar",
+    "bar",
+    "candy",
+    "chocolate",
+    "dessert",
+    "halloween",
+    "sweet",
+    "tooth"
+   ],
+   "de": [
+    "Schokoladentafel",
+    "Essen",
+    "Schokolade",
+    "Süßigkeit"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F36C",
+  "name": {
+   "en": "candy",
+   "de": "Bonbon"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "candy",
+    "cavities",
+    "dessert",
+    "halloween",
+    "restaurant",
+    "sweet",
+    "tooth",
+    "wrapper"
+   ],
+   "de": [
+    "Bonbon",
+    "süß",
+    "Süßigkeit"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F36D",
+  "name": {
+   "en": "lollipop",
+   "de": "Lutscher"
+  },
+  "author": "Carlin MacKenzie",
+  "keywords": {
+   "en": [
+    "lollipop",
+    "candy",
+    "dessert",
+    "food",
+    "restaurant",
+    "sweet"
+   ],
+   "de": [
+    "Lutscher",
+    "Lolli",
+    "Süßigkeit"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F36E",
+  "name": {
+   "en": "custard",
+   "de": "Pudding"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "custard",
+    "dessert",
+    "pudding",
+    "sweet"
+   ],
+   "de": [
+    "Pudding",
+    "Dessert",
+    "Flan",
+    "Nachspeise",
+    "Nachtisch",
+    "Schokolade",
+    "Soße"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F36F",
+  "name": {
+   "en": "honey pot",
+   "de": "Honigtopf"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "honey pot",
+    "barrel",
+    "bear",
+    "food",
+    "honey",
+    "honeypot",
+    "jar",
+    "pot",
+    "sweet"
+   ],
+   "de": [
+    "Honigtopf",
+    "Honig",
+    "süß"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F37C",
+  "name": {
+   "en": "baby bottle",
+   "de": "Babyflasche"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "baby bottle",
+    "babies",
+    "baby",
+    "birth",
+    "born",
+    "bottle",
+    "drink",
+    "infant",
+    "milk",
+    "newborn",
+    "sweet"
+   ],
+   "de": [
+    "Babyflasche",
+    "Baby",
+    "Fläschchen",
+    "Flasche",
+    "Kind",
+    "Milch",
+    "trinken"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F95B",
+  "name": {
+   "en": "glass of milk",
+   "de": "Glas Milch"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "glass of milk",
+    "drink",
+    "glass",
+    "milk"
+   ],
+   "de": [
+    "Glas Milch",
+    "Getränk",
+    "Glas",
+    "Milch",
+    "trinken"
+   ]
+  }
+ },
+ {
+  "hexcode": "2615",
+  "name": {
+   "en": "hot beverage",
+   "de": "Heißgetränk"
+  },
+  "author": "Alexander Müller",
+  "keywords": {
+   "en": [
+    "hot beverage",
+    "beverage",
+    "cafe",
+    "caffeine",
+    "chai",
+    "coffee",
+    "drink",
+    "hot",
+    "morning",
+    "steaming",
+    "tea"
+   ],
+   "de": [
+    "Heißgetränk",
+    "Cafe",
+    "dampfend",
+    "Getränk",
+    "heiß",
+    "Kaffee",
+    "Tasse",
+    "Tee",
+    "trinken"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD6",
+  "name": {
+   "en": "teapot",
+   "de": "Teekanne"
+  },
+  "author": "Andrew Luckett",
+  "keywords": {
+   "en": [
+    "teapot",
+    "brew",
+    "drink",
+    "food",
+    "pot",
+    "tea"
+   ],
+   "de": [
+    "Teekanne",
+    "Getränk",
+    "Kanne",
+    "Lebensmittel",
+    "Tee",
+    "Tee brühen",
+    "Teekrug",
+    "trinken"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F375",
+  "name": {
+   "en": "teacup without handle",
+   "de": "Teetasse ohne Henkel"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "teacup without handle",
+    "beverage",
+    "cup",
+    "drink",
+    "handle",
+    "oolong",
+    "tea",
+    "teacup",
+    "glass",
+    "hot"
+   ],
+   "de": [
+    "Teetasse ohne Henkel",
+    "Getränk",
+    "grüner Tee",
+    "Oolong",
+    "Schale",
+    "Tee",
+    "Teetasse"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F376",
+  "name": {
+   "en": "sake",
+   "de": "Sake-Flasche mit Tasse"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "sake",
+    "bar",
+    "beverage",
+    "bottle",
+    "cup",
+    "drink",
+    "restaurant"
+   ],
+   "de": [
+    "Sake-Flasche mit Tasse",
+    "Flasche",
+    "Getränk",
+    "Sake",
+    "Sake-Flasche und -tasse",
+    "Tasse",
+    "trinken"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F37E",
+  "name": {
+   "en": "bottle with popping cork",
+   "de": "Flasche mit knallendem Korken"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "bottle with popping cork",
+    "bar",
+    "bottle",
+    "cork",
+    "drink",
+    "popping",
+    "party",
+    "celebrate",
+    "event"
+   ],
+   "de": [
+    "Flasche mit knallendem Korken",
+    "Champagner",
+    "Flasche",
+    "Getränk",
+    "knallen",
+    "Korken",
+    "Sekt",
+    "trinken"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F377",
+  "name": {
+   "en": "wine glass",
+   "de": "Weinglas"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "wine glass",
+    "alcohol",
+    "bar",
+    "beverage",
+    "booze",
+    "club",
+    "drink",
+    "drinking",
+    "drinks",
+    "glass",
+    "restaurant",
+    "wine",
+    "classic"
+   ],
+   "de": [
+    "Weinglas",
+    "Alkohol",
+    "Bar",
+    "Glas",
+    "Wein"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F378",
+  "name": {
+   "en": "cocktail glass",
+   "de": "Cocktailglas"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "cocktail glass",
+    "alcohol",
+    "bar",
+    "booze",
+    "club",
+    "cocktail",
+    "drink",
+    "drinking",
+    "drinks",
+    "glass",
+    "mad",
+    "martini",
+    "men",
+    "classic",
+    "elegant",
+    "party"
+   ],
+   "de": [
+    "Cocktailglas",
+    "Bar",
+    "Cocktail",
+    "Drink",
+    "martini"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F379",
+  "name": {
+   "en": "tropical drink",
+   "de": "Cocktail"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "tropical drink",
+    "alcohol",
+    "bar",
+    "booze",
+    "club",
+    "cocktail",
+    "drink",
+    "drinking",
+    "drinks",
+    "drunk",
+    "mai",
+    "party",
+    "tai",
+    "tropical",
+    "tropics",
+    "glass",
+    "summer"
+   ],
+   "de": [
+    "Cocktail",
+    "Bar",
+    "exotisches Getränk"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F37A",
+  "name": {
+   "en": "beer mug",
+   "de": "Bierkrug"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "beer mug",
+    "alcohol",
+    "ale",
+    "bar",
+    "beer",
+    "booze",
+    "drink",
+    "drinking",
+    "drinks",
+    "mug",
+    "octoberfest",
+    "oktoberfest",
+    "pint",
+    "stein",
+    "summer",
+    "german",
+    "bavaria",
+    "party"
+   ],
+   "de": [
+    "Bierkrug",
+    "Bar",
+    "Bier",
+    "Krug",
+    "Oktoberfest",
+    "prost",
+    "Weizenbier"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F37B",
+  "name": {
+   "en": "clinking beer mugs",
+   "de": "Bierkrüge"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "clinking beer mugs",
+    "alcohol",
+    "bar",
+    "beer",
+    "booze",
+    "bottoms",
+    "cheers",
+    "clink",
+    "clinking",
+    "drinking",
+    "drinks",
+    "mugs",
+    "german",
+    "party",
+    "bavaria"
+   ],
+   "de": [
+    "Bierkrüge",
+    "anstoßen",
+    "Bier",
+    "Oktoberfest",
+    "prosit",
+    "prost",
+    "Weizen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F942",
+  "name": {
+   "en": "clinking glasses",
+   "de": "Sektgläser"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "clinking glasses",
+    "celebrate",
+    "clink",
+    "clinking",
+    "drink",
+    "glass",
+    "glasses",
+    "party",
+    "secco"
+   ],
+   "de": [
+    "Sektgläser",
+    "anstoßen",
+    "Feier",
+    "feiern",
+    "Getränk",
+    "Gläser",
+    "prost",
+    "Sekt"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F943",
+  "name": {
+   "en": "tumbler glass",
+   "de": "Trinkglas"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "tumbler glass",
+    "glass",
+    "liquor",
+    "scotch",
+    "shot",
+    "tumbler",
+    "whiskey",
+    "whisky",
+    "alcohol",
+    "classic"
+   ],
+   "de": [
+    "Trinkglas",
+    "Bar",
+    "Schnaps",
+    "Whiskey"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD7",
+  "name": {
+   "en": "pouring liquid",
+   "de": "Flüssigkeit ausgießen"
+  },
+  "author": "Klara Schöninger",
+  "keywords": {
+   "en": [
+    "pouring liquid",
+    "accident",
+    "drink",
+    "empty",
+    "glass",
+    "liquid",
+    "oops",
+    "pour",
+    "pouring",
+    "spill",
+    "water"
+   ],
+   "de": [
+    "Flüssigkeit ausgießen",
+    "ausgießen",
+    "ausleeren",
+    "Getränk",
+    "gießen",
+    "Glas",
+    "leer",
+    "Missgeschick",
+    "tropfende Flüssigkeit",
+    "verschütten"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F964",
+  "name": {
+   "en": "cup with straw",
+   "de": "Becher mit Strohhalm"
+  },
+  "author": "Laura Humpfer",
+  "keywords": {
+   "en": [
+    "cup with straw",
+    "cup",
+    "drink",
+    "juice",
+    "malt",
+    "soda",
+    "soft",
+    "straw",
+    "water",
+    "beverage",
+    "fastfood"
+   ],
+   "de": [
+    "Becher mit Strohhalm",
+    "becher",
+    "brause",
+    "erfrischung",
+    "Saft",
+    "Selters",
+    "soda",
+    "strohhalm",
+    "trinken",
+    "trinkhalm",
+    "wasser"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9CB",
+  "name": {
+   "en": "bubble tea",
+   "de": "Bubble Tea"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "bubble tea",
+    "boba",
+    "bubble",
+    "food",
+    "milk",
+    "pearl",
+    "tea"
+   ],
+   "de": [
+    "Bubble Tea",
+    "Blase",
+    "Essen",
+    "Getränk",
+    "Lebensmittel",
+    "Milch",
+    "Perle",
+    "Taiwan",
+    "Tee"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C3",
+  "name": {
+   "en": "beverage box",
+   "de": "Trinkpäckchen"
+  },
+  "author": "Evelyn Soos",
+  "keywords": {
+   "en": [
+    "beverage box",
+    "beverage",
+    "box",
+    "juice",
+    "straw",
+    "sweet"
+   ],
+   "de": [
+    "Trinkpäckchen",
+    "Fruchtsaft",
+    "Getränk",
+    "Obstsaft",
+    "Saft",
+    "Saftpackung"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9C9",
+  "name": {
+   "en": "mate",
+   "de": "Mate-Tee"
+  },
+  "author": "Evelyn Soos",
+  "keywords": {
+   "en": [
+    "mate",
+    "drink"
+   ],
+   "de": [
+    "Mate-Tee",
+    "Getränk",
+    "Tee"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9CA",
+  "name": {
+   "en": "ice",
+   "de": "Eiswürfel"
+  },
+  "author": "Evelyn Soos",
+  "keywords": {
+   "en": [
+    "ice",
+    "cold",
+    "cube",
+    "iceberg",
+    "isometric"
+   ],
+   "de": [
+    "Eiswürfel",
+    "Eisberg",
+    "gefroren",
+    "kalt",
+    "kühlen",
+    "Würfel"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F962",
+  "name": {
+   "en": "chopsticks",
+   "de": "Essstäbchen"
+  },
+  "author": "Jonas Roßner",
+  "keywords": {
+   "en": [
+    "chopsticks",
+    "hashi",
+    "jeotgarak",
+    "kuaizi",
+    "sticks",
+    "eat",
+    "chopstick"
+   ],
+   "de": [
+    "Essstäbchen",
+    "chinesisches essen",
+    "essen",
+    "Hashi",
+    "japanisches essen",
+    "stäbchen",
+    "Stäbchen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F37D",
+  "name": {
+   "en": "fork and knife with plate",
+   "de": "Teller mit Messer und Gabel"
+  },
+  "author": "Jonas Roßner",
+  "keywords": {
+   "en": [
+    "fork and knife with plate",
+    "cooking",
+    "dinner",
+    "eat",
+    "fork",
+    "knife",
+    "plate"
+   ],
+   "de": [
+    "Teller mit Messer und Gabel",
+    "Gabel",
+    "Geschirr",
+    "kochen",
+    "Messer",
+    "Teller"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F374",
+  "name": {
+   "en": "fork and knife",
+   "de": "Messer und Gabel"
+  },
+  "author": "Jonas Roßner",
+  "keywords": {
+   "en": [
+    "fork and knife",
+    "breakfast",
+    "breaky",
+    "cooking",
+    "cutlery",
+    "delicious",
+    "dinner",
+    "eat",
+    "feed",
+    "food",
+    "fork",
+    "hungry",
+    "knife",
+    "lunch",
+    "restaurant",
+    "yum",
+    "yummy"
+   ],
+   "de": [
+    "Messer und Gabel",
+    "Abendessen",
+    "Besteck",
+    "Essen",
+    "Frühstück",
+    "Gabel",
+    "Gabel und Messer",
+    "Geschirr",
+    "Hunger",
+    "lecker",
+    "Messer",
+    "Mittagessen",
+    "Restaurant"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F944",
+  "name": {
+   "en": "spoon",
+   "de": "Löffel"
+  },
+  "author": "Jonas Roßner",
+  "keywords": {
+   "en": [
+    "spoon",
+    "eat",
+    "tableware",
+    "metal"
+   ],
+   "de": [
+    "Löffel",
+    "Besteck"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F52A",
+  "name": {
+   "en": "kitchen knife",
+   "de": "Küchenmesser"
+  },
+  "author": "Jonas Roßner",
+  "keywords": {
+   "en": [
+    "kitchen knife",
+    "chef",
+    "cooking",
+    "hocho",
+    "kitchen",
+    "knife",
+    "tool",
+    "weapon",
+    "eat"
+   ],
+   "de": [
+    "Küchenmesser",
+    "Messer",
+    "schneiden"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAD9",
+  "name": {
+   "en": "jar",
+   "de": "Einmachglas"
+  },
+  "author": "Alexander Müller",
+  "keywords": {
+   "en": [
+    "jar",
+    "condiment",
+    "container",
+    "empty",
+    "nothing",
+    "sauce",
+    "store"
+   ],
+   "de": [
+    "Einmachglas",
+    "Einweckglas",
+    "Essen",
+    "Gewürzglas",
+    "leer",
+    "leerer Behälter",
+    "leeres Einweckglas",
+    "leeres Glas",
+    "Marmeladeglas",
+    "Schraubglas"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F3FA",
+  "name": {
+   "en": "amphora",
+   "de": "Amphore"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "amphora",
+    "aquarius",
+    "cooking",
+    "drink",
+    "jug",
+    "tool",
+    "weapon",
+    "zodiac"
+   ],
+   "de": [
+    "Amphore",
+    "Gefäß",
+    "kochen",
+    "Krug",
+    "Sternzeichen",
+    "Tierkreis",
+    "trinken",
+    "Vase",
+    "Wassermann"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F50B",
+  "name": {
+   "en": "battery",
+   "de": "Batterie"
+  },
+  "author": "Jonas Roßner",
+  "keywords": {
+   "en": [
+    "battery",
+    "electricity",
+    "energy",
+    "electric"
+   ],
+   "de": [
+    "Batterie",
+    "Akku"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F56F",
+  "name": {
+   "en": "candle",
+   "de": "Kerze"
+  },
+  "author": "Sina Schulz",
+  "keywords": {
+   "en": [
+    "candle",
+    "light",
+    "fire",
+    "bright",
+    "shine"
+   ],
+   "de": [
+    "Kerze",
+    "Licht"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F4A1",
+  "name": {
+   "en": "light bulb",
+   "de": "Glühbirne"
+  },
+  "author": "Sina Schulz",
+  "keywords": {
+   "en": [
+    "light bulb",
+    "bulb",
+    "comic",
+    "electric",
+    "idea",
+    "light",
+    "shine",
+    "power",
+    "on"
+   ],
+   "de": [
+    "Glühbirne",
+    "hell",
+    "Idee",
+    "Lampe",
+    "Licht"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F48A",
+  "name": {
+   "en": "pill",
+   "de": "Kapsel"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "pill",
+    "doctor",
+    "drugs",
+    "medicated",
+    "medicine",
+    "pills",
+    "sick",
+    "vitamin",
+    "health"
+   ],
+   "de": [
+    "Kapsel",
+    "Arznei",
+    "Arzt",
+    "Medizin",
+    "Pille",
+    "Tabletten"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FA79",
+  "name": {
+   "en": "adhesive bandage",
+   "de": "Heftpflaster"
+  },
+  "author": "Sam Eckert",
+  "keywords": {
+   "en": [
+    "adhesive bandage",
+    "adhesive",
+    "bandage"
+   ],
+   "de": [
+    "Heftpflaster",
+    "Pflaster",
+    "verletzt",
+    "Wunde"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FA92",
+  "name": {
+   "en": "razor",
+   "de": "Rasierer"
+  },
+  "author": "Sam Eckert",
+  "keywords": {
+   "en": [
+    "razor",
+    "sharp",
+    "shave"
+   ],
+   "de": [
+    "Rasierer",
+    "Klinge",
+    "rasieren",
+    "Rasiermesser",
+    "scharf"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9F4",
+  "name": {
+   "en": "lotion bottle",
+   "de": "Creme"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "lotion bottle",
+    "bottle",
+    "lotion",
+    "moisturizer",
+    "shampoo",
+    "sunscreen"
+   ],
+   "de": [
+    "Creme",
+    "Feuchtigkeitscreme",
+    "Feuchtigkeitsmilch",
+    "Haarwaschmittel",
+    "Körpercreme",
+    "Lotion",
+    "Nachtcreme",
+    "Shampoo",
+    "Sonnencreme"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9F7",
+  "name": {
+   "en": "safety pin",
+   "de": "Sicherheitsnadel"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "safety pin",
+    "diaper",
+    "pin",
+    "punk",
+    "rock",
+    "safety"
+   ],
+   "de": [
+    "Sicherheitsnadel",
+    "Punk",
+    "Windel"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9F9",
+  "name": {
+   "en": "broom",
+   "de": "Besen"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "broom",
+    "cleaning",
+    "sweeping",
+    "witch"
+   ],
+   "de": [
+    "Besen",
+    "fegen",
+    "Fegen",
+    "Hexe",
+    "Hexenbesen",
+    "kehren",
+    "Kehren",
+    "reinigen",
+    "sauber machen",
+    "säubern"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9FA",
+  "name": {
+   "en": "basket",
+   "de": "Korb"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "basket",
+    "farming",
+    "laundry",
+    "picnic"
+   ],
+   "de": [
+    "Korb",
+    "Bauernhof",
+    "Landwirtschaft",
+    "Picknick",
+    "Tragekorb",
+    "Wäsche",
+    "Wäschekorb"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9FB",
+  "name": {
+   "en": "roll of paper",
+   "de": "Küchenrolle"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "roll of paper",
+    "paper",
+    "roll",
+    "toilet",
+    "towels",
+    "isometric"
+   ],
+   "de": [
+    "Küchenrolle",
+    "Hygiene",
+    "Klopapier",
+    "Papierrolle",
+    "Papiertücher",
+    "Toilette",
+    "Toilettenpapier",
+    "WC",
+    "WC-Papier"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAA3",
+  "name": {
+   "en": "bucket",
+   "de": "Eimer"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "bucket",
+    "cask",
+    "pail",
+    "vat"
+   ],
+   "de": [
+    "Eimer",
+    "Behälter",
+    "Bottich",
+    "Kübel",
+    "Wassereimer"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9FC",
+  "name": {
+   "en": "soap",
+   "de": "Seife"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "soap",
+    "bar",
+    "bathing",
+    "clean",
+    "cleaning",
+    "lather",
+    "soapdish"
+   ],
+   "de": [
+    "Seife",
+    "baden",
+    "Baden",
+    "putzen",
+    "reinigen",
+    "Riegel",
+    "sauber",
+    "sauber machen",
+    "säubern",
+    "Schaum",
+    "schäumen",
+    "Seifenschale",
+    "Seifenstück"
+   ]
+  }
+ },
+ {
+  "hexcode": "1FAA5",
+  "name": {
+   "en": "toothbrush",
+   "de": "Zahnbürste"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "toothbrush",
+    "bathroom",
+    "brush",
+    "clean",
+    "dental",
+    "hygiene",
+    "teeth",
+    "toiletry"
+   ],
+   "de": [
+    "Zahnbürste",
+    "Badezimmer",
+    "Bürste",
+    "Körperpflege",
+    "Mundhygiene",
+    "putzen",
+    "sauber",
+    "Zähne",
+    "Zahnhygiene"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F9FD",
+  "name": {
+   "en": "sponge",
+   "de": "Schwamm"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "sponge",
+    "absorbing",
+    "cleaning",
+    "porous",
+    "soak"
+   ],
+   "de": [
+    "Schwamm",
+    "absorbieren",
+    "aufsaugen",
+    "löchrig",
+    "porös",
+    "putzen",
+    "Putzmittel",
+    "reinigen",
+    "sauber machen",
+    "Schaum",
+    "schäumen"
+   ]
+  }
+ },
+ {
+  "hexcode": "1F6D2",
+  "name": {
+   "en": "shopping cart",
+   "de": "Einkaufswagen"
+  },
+  "author": "Marius Schnabel",
+  "keywords": {
+   "en": [
+    "shopping cart",
+    "cart",
+    "shopping",
+    "trolley"
+   ],
+   "de": [
+    "Einkaufswagen",
+    "einkaufen"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C0",
+  "name": {
+   "en": "half orange fruit",
+   "de": "Orange"
+  },
+  "author": "Hend Hourani",
+  "keywords": {
+   "en": [
+    "half orange fruit",
+    "citrus fruits",
+    "half"
+   ],
+   "de": [
+    "Orange",
+    "halbe Orange",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C1",
+  "name": {
+   "en": "maultasche",
+   "de": "Maultasche"
+  },
+  "author": "Fanny Jung",
+  "keywords": {
+   "en": [
+    "maultasche",
+    "swabian",
+    "schwäbisch",
+    "schwaebisch",
+    "meal",
+    "germany"
+   ],
+   "de": [
+    "Maultasche",
+    "Maultaschen"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C2",
+  "name": {
+   "en": "lentils with spaetzle",
+   "de": "Linsen mit Spätzle"
+  },
+  "author": "Ricarda Krejci",
+  "keywords": {
+   "en": [
+    "lentils with spaetzle",
+    "swabian",
+    "schwäbisch",
+    "meal",
+    "germany"
+   ],
+   "de": [
+    "Linsen mit Spätzle",
+    "Linsen",
+    "Spätzle"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C3",
+  "name": {
+   "en": "pretzel",
+   "de": "Brezel"
+  },
+  "author": "Tonia Reinhardt",
+  "keywords": {
+   "en": [
+    "pretzel",
+    "swabian",
+    "schwäbisch",
+    "schwaebisch",
+    "brezel",
+    "germany"
+   ],
+   "de": [
+    "Brezel",
+    "Breze",
+    "Laugenbrezel"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C4",
+  "name": {
+   "en": "pomegranate",
+   "de": "Granatapfel"
+  },
+  "author": "Carlin MacKenzie",
+  "keywords": {
+   "en": [
+    "pomegranate",
+    "fruit",
+    "seeds"
+   ],
+   "de": [
+    "Granatapfel",
+    "Obst"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C5",
+  "name": {
+   "en": "latte macchiato",
+   "de": "Latte Macchiato"
+  },
+  "author": "Alexander Müller",
+  "keywords": {
+   "en": [
+    "latte macchiato",
+    "coffee"
+   ],
+   "de": [
+    "Latte Macchiato",
+    "Kaffee",
+    "Milchkaffee"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C6",
+  "name": {
+   "en": "roasted coffee bean",
+   "de": "Kaffeebohne"
+  },
+  "author": "Alexander Müller",
+  "keywords": {
+   "en": [
+    "roasted coffee bean"
+   ],
+   "de": [
+    "Kaffeebohne",
+    "Kaffeebohnen",
+    "Kaffee"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C7",
+  "name": {
+   "en": "cake",
+   "de": "Kuchen"
+  },
+  "author": "Miriam Vollmeier",
+  "keywords": {
+   "en": [
+    "cake",
+    "custard",
+    "cherry"
+   ],
+   "de": [
+    "Kuchen",
+    "Torte"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C8",
+  "name": {
+   "en": "champignon brown",
+   "de": "Champignon"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "champignon brown",
+    "mushroom fungi"
+   ],
+   "de": [
+    "Champignon",
+    "brauner Champignon",
+    "Pilz",
+    "Pilze"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0C9",
+  "name": {
+   "en": "champignon white",
+   "de": "Champignon"
+  },
+  "author": "Liz Bravo",
+  "keywords": {
+   "en": [
+    "champignon white",
+    "mushroom fungi"
+   ],
+   "de": [
+    "Champignon",
+    "weißer Champignon",
+    "Pilz",
+    "Pilze"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0CA",
+  "name": {
+   "en": "boule bread",
+   "de": "Brot"
+  },
+  "author": "Alexander Müller",
+  "keywords": {
+   "en": [
+    "boule bread",
+    "french bread",
+    "traditional bread",
+    "round bread"
+   ],
+   "de": [
+    "Brot",
+    "Laib",
+    "Mischbrot"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0CB",
+  "name": {
+   "en": "glass bottle",
+   "de": "Glasflasche"
+  },
+  "author": "Benedikt Seidl",
+  "keywords": {
+   "en": [
+    "glass bottle",
+    "water bottle"
+   ],
+   "de": [
+    "Glasflasche",
+    "Flasche"
+   ]
+  }
+ },
+ {
+  "hexcode": "E0CC",
+  "name": {
+   "en": "plastic bottle",
+   "de": "Plastikflasche"
+  },
+  "author": "Benedikt Seidl",
+  "keywords": {
+   "en": [
+    "plastic bottle",
+    "water bottle"
+   ],
+   "de": [
+    "Plastikflasche",
+    "Flasche",
+    "Wasser"
+   ]
+  }
+ }
+]

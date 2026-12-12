@@ -21,6 +21,8 @@ const MIMES: [&str; 4] = ["image/jpeg", "image/png", "image/webp", "image/tiff"]
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// The image of a Wikidata item.
+    Wikidata,
     /// The lead image of a Wikipedia article.
     Wikipedia,
     /// A file found on Commons.
@@ -30,8 +32,10 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct Hit {
     pub kind: Kind,
-    /// Article or file title.
+    /// Article, item or file title.
     pub title: String,
+    /// Short description, e.g. of a Wikidata item.
+    pub description: Option<String>,
     /// `File:…` page of the image.
     pub file: String,
     pub thumb: Url,
@@ -42,16 +46,41 @@ pub struct Hit {
 #[derive(Deserialize)]
 struct Response {
     query: Option<Query>,
-    /// `MediaWiki` reports errors with status 200.
-    error: Option<ApiError>,
 }
 
 #[derive(Deserialize)]
-struct ApiError {
-    code: String,
+struct Entities {
     #[serde(default)]
-    info: String,
+    search: Vec<Entity>,
 }
+
+#[derive(Deserialize)]
+struct Entity {
+    id: String,
+    label: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Claims {
+    #[serde(default)]
+    claims: std::collections::HashMap<String, Vec<Claim>>,
+}
+
+#[derive(Deserialize)]
+struct Claim {
+    mainsnak: Snak,
+    #[serde(default)]
+    rank: String,
+}
+
+#[derive(Deserialize)]
+struct Snak {
+    datavalue: Option<Value>,
+}
+
+/// Wikidata items searched per query.
+const ITEMS: usize = 4;
 
 #[derive(Deserialize)]
 struct Query {
@@ -213,6 +242,8 @@ fn valid_lang(lang: &str) -> bool {
 #[derive(Clone)]
 pub struct Wikimedia {
     fetch: Fetcher,
+    /// Wikidata base URL ending in `/`, if enabled.
+    wikidata: Option<Url>,
     /// Base URL with a `{lang}` placeholder, e.g. `https://{lang}.wikipedia.org`.
     wikipedia: String,
     commons: Url,
@@ -223,9 +254,27 @@ impl Wikimedia {
         let https_only = !wikipedia.starts_with("http://") && !commons.starts_with("http://");
         Ok(Self {
             fetch: Fetcher::new(contact, https_only)?,
+            wikidata: None,
             wikipedia: wikipedia.trim_end_matches('/').to_owned(),
             commons: Url::parse(commons)?,
         })
+    }
+
+    /// Also searches Wikidata at `base`, e.g. `https://www.wikidata.org`.
+    pub fn with_wikidata(mut self, base: &str) -> anyhow::Result<Self> {
+        self.wikidata = Some(Url::parse(&format!("{}/", base.trim_end_matches('/')))?);
+        Ok(self)
+    }
+
+    #[must_use]
+    pub fn has_wikidata(&self) -> bool {
+        self.wikidata.is_some()
+    }
+
+    fn commons_api(&self) -> Result<Url, FetchError> {
+        self.commons
+            .join("w/api.php")
+            .map_err(|_| FetchError::Upstream("commons: invalid URL".into()))
     }
 
     fn wikipedia_api(&self, lang: &str) -> Option<Url> {
@@ -241,9 +290,14 @@ impl Wikimedia {
         fetch::allowed(url, &IMAGE_HOSTS, api) || fetch::allowed(url, &IMAGE_HOSTS, &self.commons)
     }
 
-    async fn query(&self, mut api: Url, params: &[(&str, &str)]) -> Result<Vec<Page>, FetchError> {
+    /// Calls a `MediaWiki` API and decodes its answer. Errors, which
+    /// `MediaWiki` reports with status 200, become [`FetchError::Upstream`].
+    async fn api<T: serde::de::DeserializeOwned>(
+        &self,
+        mut api: Url,
+        params: &[(&str, &str)],
+    ) -> Result<T, FetchError> {
         api.query_pairs_mut()
-            .append_pair("action", "query")
             .append_pair("format", "json")
             .append_pair("formatversion", "2")
             .extend_pairs(params);
@@ -251,12 +305,23 @@ impl Wikimedia {
         let Some(body) = self.fetch.get(api, MAX_JSON).await? else {
             return Err(FetchError::Upstream(format!("{host}: API not found (404)")));
         };
-        let res: Response = serde_json::from_slice(&body)
-            .map_err(|_| FetchError::Upstream(format!("{host}: invalid response")))?;
-        if let Some(e) = res.error {
-            let info: String = e.info.chars().take(200).collect();
-            return Err(FetchError::Upstream(format!("{host}: {}: {info}", e.code)));
+        let invalid = || FetchError::Upstream(format!("{host}: invalid response"));
+        let value: serde_json::Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
+        if let Some(e) = value.get("error") {
+            let field = |k: &str| e.get(k).and_then(|v| v.as_str()).unwrap_or_default();
+            let info: String = field("info").chars().take(200).collect();
+            return Err(FetchError::Upstream(format!(
+                "{host}: {}: {info}",
+                field("code")
+            )));
         }
+        serde_json::from_value(value).map_err(|_| invalid())
+    }
+
+    async fn query(&self, api: Url, params: &[(&str, &str)]) -> Result<Vec<Page>, FetchError> {
+        let mut all = vec![("action", "query")];
+        all.extend_from_slice(params);
+        let res: Response = self.api(api, &all).await?;
         let mut pages = res.query.map(|q| q.pages).unwrap_or_default();
         pages.sort_by_key(|p| p.index);
         Ok(pages)
@@ -316,6 +381,7 @@ impl Wikimedia {
             lead.push(Hit {
                 kind: Kind::Wikipedia,
                 title: p.title,
+                description: None,
                 file: format!("File:{file}"),
                 thumb,
                 api: api.clone(),
@@ -365,13 +431,144 @@ impl Wikimedia {
         })
     }
 
+    /// `(index, "File:…")` of the image (P18) of each item that has one.
+    /// One small request per item: whole entities can be megabytes.
+    async fn item_images(
+        &self,
+        api: &Url,
+        items: &[Entity],
+    ) -> Result<Vec<(usize, String)>, FetchError> {
+        let mut tasks = tokio::task::JoinSet::new();
+        for (i, entity) in items.iter().take(ITEMS).enumerate() {
+            let (w, api, id) = (self.clone(), api.clone(), entity.id.clone());
+            tasks.spawn(async move {
+                let params = [
+                    ("action", "wbgetclaims"),
+                    ("entity", id.as_str()),
+                    ("property", "P18"),
+                ];
+                let claims: Result<Claims, _> = w.api(api, &params).await;
+                (i, claims)
+            });
+        }
+        let mut files = Vec::new();
+        while let Some(joined) = tasks.join_next().await {
+            let Ok((i, claims)) = joined else { continue };
+            let claims = claims?;
+            let mut images: Vec<&Claim> = claims
+                .claims
+                .get("P18")
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+                .iter()
+                .filter(|c| c.rank != "deprecated")
+                .collect();
+            images.sort_by_key(|c| c.rank != "preferred");
+            if let Some(file) = images
+                .first()
+                .and_then(|c| c.mainsnak.datavalue.as_ref())
+                .map(Value::text)
+            {
+                files.push((i, format!("File:{file}")));
+            }
+        }
+        Ok(files)
+    }
+
+    /// The images of Wikidata items matching `query` in `lang`, if they are
+    /// suitable. Items name the one image that represents them best, which
+    /// fits a shopping list better than a full-text search on Commons.
+    pub async fn search_wikidata(&self, query: &str, lang: &str) -> Result<Vec<Hit>, FetchError> {
+        let Some(api) = self
+            .wikidata
+            .as_ref()
+            .and_then(|b| b.join("w/api.php").ok())
+        else {
+            return Ok(Vec::new());
+        };
+        let lang = if valid_lang(lang) { lang } else { "en" };
+        let limit = ITEMS.to_string();
+        let found: Entities = self
+            .api(
+                api.clone(),
+                &[
+                    ("action", "wbsearchentities"),
+                    ("search", query),
+                    ("language", lang),
+                    ("uselang", lang),
+                    ("type", "item"),
+                    ("limit", &limit),
+                ],
+            )
+            .await?;
+        let mut files = self.item_images(&api, &found.search).await?;
+        files.sort();
+        let mut hits = Vec::new();
+        if !files.is_empty() {
+            let commons = self.commons_api()?;
+            let titles = files
+                .iter()
+                .map(|(_, f)| f.as_str())
+                .collect::<Vec<_>>()
+                .join("|");
+            let infos = self
+                .query(
+                    commons.clone(),
+                    &[
+                        ("titles", &titles),
+                        ("prop", "imageinfo"),
+                        ("iiprop", "url|mime|extmetadata|badfile"),
+                        (
+                            "iiextmetadatafilter",
+                            "License|LicenseShortName|Restrictions",
+                        ),
+                        ("iiurlwidth", "320"),
+                    ],
+                )
+                .await?;
+            for (i, file) in files {
+                let entity = &found.search[i];
+                let info = infos
+                    .iter()
+                    .find(|p| same_file(&p.title, &file))
+                    .and_then(|p| p.imageinfo.first());
+                let Some(info) = info.filter(|info| {
+                    info.mime.as_deref().is_some_and(|m| MIMES.contains(&m)) && suitable(info)
+                }) else {
+                    tracing::debug!(item = entity.id, file, "wikidata: image not suitable");
+                    continue;
+                };
+                let Some(thumb) = info
+                    .thumburl
+                    .as_deref()
+                    .and_then(|u| Url::parse(u).ok())
+                    .filter(|u| self.allowed(u, &commons))
+                else {
+                    continue;
+                };
+                hits.push(Hit {
+                    kind: Kind::Wikidata,
+                    title: entity.label.clone().unwrap_or_else(|| entity.id.clone()),
+                    description: entity.description.clone(),
+                    file,
+                    thumb,
+                    api: commons.clone(),
+                });
+            }
+        }
+        tracing::info!(
+            lang,
+            items = found.search.len(),
+            images = hits.len(),
+            "wikidata search answered"
+        );
+        Ok(hits)
+    }
+
     /// Suitable Commons files matching `query`.
     pub async fn search_commons(&self, query: &str) -> Result<Vec<Hit>, FetchError> {
         let mut hits = Vec::new();
-        let api = self
-            .commons
-            .join("w/api.php")
-            .map_err(|_| FetchError::Upstream("wikimedia: invalid response".into()))?;
+        let api = self.commons_api()?;
         let search = format!("{query} filetype:bitmap");
         let pages = self
             .query(
@@ -423,6 +620,7 @@ impl Wikimedia {
             hits.push(Hit {
                 kind: Kind::Commons,
                 title,
+                description: None,
                 file: p.title,
                 thumb,
                 api: api.clone(),
@@ -444,6 +642,17 @@ impl Wikimedia {
             self.wikipedia.replace("{lang}", "en")
         ))
         .map_err(|_| FetchError::Upstream("wikipedia: invalid URL".into()))?;
+        self.fetch.get(url, fetch::MAX_ICON).await
+    }
+
+    /// The Wikidata icon, as served by the site.
+    pub async fn wikidata_icon(&self) -> Result<Option<Bytes>, FetchError> {
+        let Some(base) = &self.wikidata else {
+            return Ok(None);
+        };
+        let url = base
+            .join("static/favicon/wikidata.ico")
+            .map_err(|_| FetchError::Upstream("wikidata: invalid URL".into()))?;
         self.fetch.get(url, fetch::MAX_ICON).await
     }
 

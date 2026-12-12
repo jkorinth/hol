@@ -47,7 +47,8 @@ jobs:
         run: |
           name="hol-${{ needs.release-please.outputs.tag }}-${{ matrix.target }}"
           mkdir -p "$name/web"
-          cp target/release/hol LICENSE README.md .env.example "$name/"
+          cp -r target/release/hol LICENSE LICENSES README.md .env.example "$name/"
+          cp assets/openmoji/README.md "$name/OPENMOJI.md"
           cp -r web/dist "$name/web/"
           tar czf "$name.tar.gz" "$name"
           sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"

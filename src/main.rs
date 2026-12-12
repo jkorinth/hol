@@ -143,11 +143,13 @@ fn sources(config: &Config) -> anyhow::Result<(Option<Lookup>, Option<Wikimedia>
     };
     let wikimedia = match (&config.wikimedia, contact) {
         (Some((wikipedia, commons)), Some(contact)) => {
-            tracing::info!(%wikipedia, %commons, "wikimedia image search enabled");
-            Some(
-                Wikimedia::new(wikipedia, commons, Some(contact))
-                    .context("HOL_WIKIPEDIA_URL / HOL_COMMONS_URL")?,
-            )
+            tracing::info!(%wikipedia, %commons, wikidata = ?config.wikidata, "wikimedia image search enabled");
+            let w = Wikimedia::new(wikipedia, commons, Some(contact))
+                .context("HOL_WIKIPEDIA_URL / HOL_COMMONS_URL")?;
+            Some(match &config.wikidata {
+                Some(url) => w.with_wikidata(url).context("HOL_WIKIDATA_URL")?,
+                None => w,
+            })
         }
         (Some(_), None) => {
             tracing::warn!(

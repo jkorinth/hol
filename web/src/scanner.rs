@@ -248,28 +248,41 @@ pub fn Scanner(list: ListId, open: RwSignal<bool>) -> impl IntoView {
     Effect::new(move || {
         let Some(el) = video.get() else { return };
         spawn_local(async move {
+            // The dialog may close while this runs, disposing its signals:
+            // only the `try_` accessors are safe after an await.
             let c = match start_camera(&el).await {
                 Ok(c) => c,
                 Err(reason) => {
-                    no_camera.set(Some(reason));
+                    no_camera.try_set(Some(reason));
                     return;
                 }
             };
-            camera.set_value(Some(c));
-            camera_on.set(true);
+            // Returns the value if the dialog closed while the camera
+            // started; turn it off again.
+            if let Some(Some(c)) = camera.try_set_value(Some(c)) {
+                c.stop();
+                return;
+            }
+            camera_on.try_set(true);
             loop {
                 sleep(300).await;
-                if !open.get_untracked() || phase.get_untracked() != Phase::Input {
+                if open.try_get_untracked() != Some(true)
+                    || phase.try_get_untracked() != Some(Phase::Input)
+                {
                     break;
                 }
-                let Some(c) = camera.get_value() else { break };
+                let Some(c) = camera.try_get_value().flatten() else {
+                    break;
+                };
                 if let Some(found) = detect(&c, &el).await {
-                    handle(found);
+                    if phase.try_get_untracked().is_some() {
+                        handle(found);
+                    }
                     break;
                 }
             }
             stop(camera);
-            camera_on.set(false);
+            camera_on.try_set(false);
         });
     });
     on_cleanup(move || stop(camera));

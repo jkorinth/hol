@@ -97,6 +97,9 @@ class FakeSources(BaseHTTPRequestHandler):
             kind = "application/json"
         elif url.path == "/cgi/search.pl":
             body, kind = b'{"products": []}', "application/json"
+        elif self.path.startswith("/api/v2/product/4006381333931"):
+            body = json.dumps({"status": 1, "product": {"product_name_de": "Kaffeebohnen"}}).encode()
+            kind = "application/json"
         elif self.path.startswith("/api/v2/product/4000000000017"):
             body = json.dumps(
                 {
@@ -126,6 +129,40 @@ class FakeSources(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def ean13_y4m(code, path, width=640, height=360):
+    """A short fake camera video showing an EAN-13 code, for Chrome's
+    --use-file-for-fake-video-capture."""
+    L = ["0001101", "0011001", "0010011", "0111101", "0100011",
+         "0110001", "0101111", "0111011", "0110111", "0001011"]
+    G = ["0100111", "0110011", "0011011", "0100001", "0011101",
+         "0111001", "0000101", "0010001", "0001001", "0010111"]
+    PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG",
+              "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"]
+    d = [int(c) for c in code]
+    bits = "101"
+    for i, p in enumerate(PARITY[d[0]]):
+        bits += (L if p == "L" else G)[d[i + 1]]
+    bits += "01010"
+    for n in d[7:]:
+        bits += "".join("1" if c == "0" else "0" for c in L[n])
+    bits += "101"
+    module = 4
+    left = (width - len(bits) * module) // 2
+    row = bytearray([235] * width)
+    for i, b in enumerate(bits):
+        if b == "1":
+            for x in range(module):
+                row[left + i * module + x] = 16
+    top, bottom = height // 4, height * 3 // 4
+    y_plane = b"".join(bytes(row) if top <= y < bottom else bytes([235] * width)
+                       for y in range(height))
+    chroma = bytes([128] * (width // 2 * height // 2))
+    with open(path, "wb") as f:
+        f.write(f"YUV4MPEG2 W{width} H{height} F10:1 Ip A1:1 C420jpeg\n".encode())
+        for _ in range(10):
+            f.write(b"FRAME\n" + y_plane + chroma + chroma)
 
 
 async def loaded(img):
@@ -196,9 +233,20 @@ async def groups(page):
 async def main():
     off = ThreadingHTTPServer(("127.0.0.1", OFF_PORT), FakeSources)
     threading.Thread(target=off.serve_forever, daemon=True).start()
+    video = os.path.join(os.environ.get("TMPDIR", "/tmp"), "hol-e2e-barcode.y4m")
+    ean13_y4m("4006381333931", video)
     async with async_playwright() as p:
         browser = await p.chromium.launch(
-            executable_path=CHROME, args=["--no-sandbox", "--headless=new"]
+            executable_path=CHROME,
+            args=[
+                "--no-sandbox",
+                "--headless=new",
+                # A fake camera showing a barcode. Chrome on Linux has no
+                # BarcodeDetector, so this exercises the WebAssembly decoder.
+                "--use-fake-ui-for-media-stream",
+                "--use-fake-device-for-media-stream",
+                f"--use-file-for-fake-video-capture={video}",
+            ],
         )
         a_ctx, a = await new_page(browser, "alice")
 
@@ -363,6 +411,13 @@ async def main():
         )
         await shot(a, "8-credits")
         await a.get_by_role("button", name="Schließen").click()
+
+        # Scanning with the camera.
+        await a.get_by_role("button", name="Barcode scannen").click()
+        await expect(a.get_by_label("Name")).to_have_value("Kaffeebohnen", timeout=15000)
+        await shot(a, "9-camera")
+        await a.get_by_role("button", name="Hinzufügen").click()
+        await expect(a.locator(".entry .name", has_text="Kaffeebohnen")).to_be_visible()
 
         # The language can be chosen independently of the browser.
         await a.get_by_role("button", name="Einstellungen").click()

@@ -42,6 +42,15 @@ pub struct Hit {
 #[derive(Deserialize)]
 struct Response {
     query: Option<Query>,
+    /// `MediaWiki` reports errors with status 200.
+    error: Option<ApiError>,
+}
+
+#[derive(Deserialize)]
+struct ApiError {
+    code: String,
+    #[serde(default)]
+    info: String,
 }
 
 #[derive(Deserialize)]
@@ -238,11 +247,16 @@ impl Wikimedia {
             .append_pair("format", "json")
             .append_pair("formatversion", "2")
             .extend_pairs(params);
+        let host = api.host_str().unwrap_or_default().to_owned();
         let Some(body) = self.fetch.get(api, MAX_JSON).await? else {
-            return Ok(Vec::new());
+            return Err(FetchError::Upstream(format!("{host}: API not found (404)")));
         };
         let res: Response = serde_json::from_slice(&body)
-            .map_err(|_| FetchError::Upstream("wikimedia: invalid response".into()))?;
+            .map_err(|_| FetchError::Upstream(format!("{host}: invalid response")))?;
+        if let Some(e) = res.error {
+            let info: String = e.info.chars().take(200).collect();
+            return Err(FetchError::Upstream(format!("{host}: {}: {info}", e.code)));
+        }
         let mut pages = res.query.map(|q| q.pages).unwrap_or_default();
         pages.sort_by_key(|p| p.index);
         Ok(pages)
@@ -289,9 +303,11 @@ impl Wikimedia {
                 }
             })
             .collect();
+        let found = pages.len();
         let mut lead = Vec::new();
         for p in pages {
             let (Some(t), Some(file)) = (p.thumbnail, p.pageimage) else {
+                tracing::debug!(article = p.title, "wikipedia: no free lead image");
                 continue;
             };
             let Some(thumb) = Url::parse(&t.source).ok().filter(|u| self.allowed(u, &api)) else {
@@ -327,11 +343,22 @@ impl Wikimedia {
                 )
                 .await?;
             lead.retain(|h| {
-                infos.iter().any(|p| {
+                let ok = infos.iter().any(|p| {
                     same_file(&p.title, &h.file) && p.imageinfo.first().is_some_and(suitable)
-                })
+                });
+                if !ok {
+                    tracing::debug!(file = h.file, "wikipedia: lead image not suitable");
+                }
+                ok
             });
         }
+        tracing::info!(
+            lang,
+            articles = found,
+            images = lead.len(),
+            english = ?english,
+            "wikipedia search answered"
+        );
         Ok(WikipediaResult {
             hits: lead,
             english,
@@ -364,11 +391,20 @@ impl Wikimedia {
                 ],
             )
             .await?;
+        let found = pages.len();
         for p in pages {
             let Some(info) = p.imageinfo.into_iter().next() else {
                 continue;
             };
-            if !info.mime.as_deref().is_some_and(|m| MIMES.contains(&m)) || !suitable(&info) {
+            if !info.mime.as_deref().is_some_and(|m| MIMES.contains(&m)) {
+                tracing::debug!(file = p.title, mime = ?info.mime, "commons: unsupported type");
+                continue;
+            }
+            if !suitable(&info) {
+                tracing::debug!(
+                    file = p.title,
+                    "commons: license or restrictions not suitable"
+                );
                 continue;
             }
             let Some(thumb) = info
@@ -392,7 +428,32 @@ impl Wikimedia {
                 api: api.clone(),
             });
         }
+        tracing::info!(
+            term = query,
+            files = found,
+            suitable = hits.len(),
+            "commons search answered"
+        );
         Ok(hits)
+    }
+
+    /// The Wikipedia icon, as served by the site.
+    pub async fn wikipedia_icon(&self) -> Result<Option<Bytes>, FetchError> {
+        let url = Url::parse(&format!(
+            "{}/static/favicon/wikipedia.ico",
+            self.wikipedia.replace("{lang}", "en")
+        ))
+        .map_err(|_| FetchError::Upstream("wikipedia: invalid URL".into()))?;
+        self.fetch.get(url, fetch::MAX_ICON).await
+    }
+
+    /// The Wikimedia Commons icon, as served by the site.
+    pub async fn commons_icon(&self) -> Result<Option<Bytes>, FetchError> {
+        let url = self
+            .commons
+            .join("static/favicon/commons.ico")
+            .map_err(|_| FetchError::Upstream("commons: invalid URL".into()))?;
+        self.fetch.get(url, fetch::MAX_ICON).await
     }
 
     /// Downloads a thumbnail found by [`Wikimedia::search`].

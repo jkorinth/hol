@@ -37,8 +37,10 @@ HOL_HTTPS=false cargo run   # plain HTTP on localhost, see .env.example
 
 `web/e2e/smoke.py` runs a browser test against a running server.
 
-`hol sources check` tests barcode lookup and image search against the real
-external services and prints what each one answered.
+`hol sources check` tests barcode lookup, image search and source icons
+against the real external services and prints what each one answered. The
+server logs every source's answer at `info`; `RUST_LOG=info,hol=debug` also
+logs each outgoing request and why a file was not offered.
 
 Checks run on every PR: `cargo fmt --check`, `cargo clippy`, `cargo test`,
 `cargo deny check`, gitleaks. Run them locally with `pre-commit run --all-files`.

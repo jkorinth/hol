@@ -133,6 +133,8 @@ impl Fetcher {
         timeout: Duration,
     ) -> Result<Option<Bytes>, FetchError> {
         let h = host(&url);
+        let path = url.path().to_owned();
+        let start = Instant::now();
         if self.paused() {
             return Err(FetchError::RateLimited(h));
         }
@@ -144,6 +146,13 @@ impl Fetcher {
             .await
             .map_err(|e| FetchError::Upstream(format!("{h}: {}", describe(&e))))?;
         let status = res.status();
+        tracing::debug!(
+            host = %h,
+            path,
+            status = status.as_u16(),
+            ms = start.elapsed().as_millis(),
+            "fetched"
+        );
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
         }
@@ -177,6 +186,9 @@ impl Fetcher {
         Ok(Some(body.into()))
     }
 }
+
+/// Largest accepted site icon.
+pub const MAX_ICON: usize = 256 * 1024;
 
 /// Whether `url` is HTTPS on the default port of one of `hosts`, or has the
 /// same origin as `base` (used for local test servers).

@@ -219,29 +219,46 @@ impl Lookup {
             );
         // The full-text search is often slow.
         let Some(body) = self.fetch.get_with(url, MAX_JSON, SEARCH_TIMEOUT).await? else {
-            return Ok(Some(Vec::new()));
+            return Err(LookupError::Fetch(FetchError::Upstream(
+                "open food facts: search not found (404)".into(),
+            )));
         };
         let res: SearchResponse =
             serde_json::from_slice(&body).map_err(|_| LookupError::Invalid)?;
-        Ok(Some(
-            res.products
-                .into_iter()
-                .filter_map(|mut p| {
-                    let barcode = p.code.filter(|c| validate_barcode(c).is_ok())?;
-                    let thumb = p
-                        .image_front_small_url
-                        .and_then(|u| Url::parse(&u).ok())
-                        .filter(|u| self.image_allowed(u))?;
-                    Some(Hit {
-                        name: Self::name(&mut p.product, lang)?,
-                        brand: Self::brand(&mut p.product),
-                        quantity: non_empty(p.product.quantity.take()),
-                        barcode,
-                        thumb,
-                    })
+        let found = res.products.len();
+        let hits: Vec<Hit> = res
+            .products
+            .into_iter()
+            .filter_map(|mut p| {
+                let barcode = p.code.filter(|c| validate_barcode(c).is_ok())?;
+                let thumb = p
+                    .image_front_small_url
+                    .and_then(|u| Url::parse(&u).ok())
+                    .filter(|u| self.image_allowed(u))?;
+                Some(Hit {
+                    name: Self::name(&mut p.product, lang)?,
+                    brand: Self::brand(&mut p.product),
+                    quantity: non_empty(p.product.quantity.take()),
+                    barcode,
+                    thumb,
                 })
-                .collect(),
-        ))
+            })
+            .collect();
+        tracing::info!(
+            products = found,
+            with_image = hits.len(),
+            "open food facts search answered"
+        );
+        Ok(Some(hits))
+    }
+
+    /// The Open Food Facts icon, as served by the site.
+    pub async fn icon(&self) -> Result<Option<Bytes>, LookupError> {
+        let url = self
+            .base
+            .join("favicon.ico")
+            .map_err(|_| LookupError::Invalid)?;
+        Ok(self.fetch.get(url, fetch::MAX_ICON).await?)
     }
 
     /// Downloads an image from an Open Food Facts URL.

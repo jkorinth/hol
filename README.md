@@ -14,6 +14,8 @@ Early development. Server and web UI work; the iOS app is next. See the
 | `src/`             | Server (`hol` binary)                           |
 | `crates/hol-core/` | Shared domain model, ops, client sync, search   |
 | `web/`             | Web UI (Leptos, WebAssembly)                    |
+| `ios/`             | iOS app (SwiftUI), see [docs/ios.md](docs/ios.md) |
+| `crates/hol-ffi/`  | hol-core bindings for the iOS app (UniFFI)      |
 | `migrations/`      | SQLite schema                                   |
 | `docs/adr/`        | Architecture decision records                   |
 | `docs/roadmap.md`  | What is done and what comes next                |

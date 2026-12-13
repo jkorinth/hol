@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: The hol authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# macOS runners cost ten times Linux minutes on private repositories, so this
+# only runs when the app or the Rust code it uses changes.
+name: ios
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/workflows/ios.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install xcodegen
+      - run: ios/build-core.sh
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+        env:
+          HOL_BUNDLE_ID: org.example.hol
+          APPLE_TEAM_ID: ""
+      - name: Test
+        run: |
+          udid=$(ios/simulator.sh)
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcodebuild test -project ios/Hol.xcodeproj -scheme Hol \
+            -destination "id=$udid" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1 || {
+              grep -E "error:|failed|Failing" xcodebuild.log | head -50
+              tail -60 xcodebuild.log
+              exit 1
+            }
+          grep -E "Test Suite|Executed" xcodebuild.log | tail -5
+      - name: Screenshots
+        run: |
+          mkdir -p screenshots
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          app=$(find build/Build/Products -name Hol.app -path '*iphonesimulator*' | head -1)
+          xcrun simctl install "$UDID" "$app"
+          for lang in en de; do
+            xcrun simctl launch --terminate-running-process "$UDID" org.example.hol \
+              -demo -AppleLanguages "($lang)"
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "screenshots/shopping-$lang.png"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-screenshots
+          path: |
+            screenshots
+            xcodebuild.log
+          retention-days: 3
+          if-no-files-found: ignore

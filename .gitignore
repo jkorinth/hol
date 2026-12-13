@@ -33,3 +33,8 @@ DerivedData/
 
 # direnv
 .direnv/
+
+# iOS (generated)
+/ios/Generated/
+/ios/Hol.xcodeproj/
+/ios/Hol/Info.plist

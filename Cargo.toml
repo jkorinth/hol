@@ -12,7 +12,7 @@ rust-version.workspace = true
 publish = false
 
 [workspace]
-members = ["crates/hol-core", "web"]
+members = ["crates/hol-core", "crates/hol-ffi", "web"]
 
 [workspace.package]
 edition = "2024"

@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: The hol authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Builds, signs and uploads the iOS app to TestFlight. Run by hand; setup in
+# docs/ios.md. Signing is managed by Apple (cloud signing) through an App
+# Store Connect API key, so no certificates are kept anywhere.
+name: testflight
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      HOL_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+    steps:
+      - name: Check configuration
+        run: |
+          missing=0
+          for v in HOL_BUNDLE_ID APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID; do
+            if [ -z "${!v}" ]; then echo "::error::$v is not set, see docs/ios.md"; missing=1; fi
+          done
+          exit $missing
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: brew install xcodegen
+      - run: ios/build-core.sh
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+      - name: API key
+        env:
+          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+      - name: Archive
+        run: |
+          xcodebuild archive -project ios/Hol.xcodeproj -scheme Hol \
+            -configuration Release -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/Hol.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > archive.log 2>&1 || {
+              grep -E "error:" archive.log | head -50; tail -60 archive.log; exit 1; }
+      - name: Upload
+        run: |
+          cp ios/ExportOptions.plist "$RUNNER_TEMP/"
+          plutil -replace teamID -string "$APPLE_TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Hol.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

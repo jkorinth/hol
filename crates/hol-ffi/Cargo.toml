@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: The hol authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[package]
+name = "hol-ffi"
+description = "Bindings of hol-core for the iOS app (UniFFI)"
+version = "0.2.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+# staticlib for the app, cdylib to generate the Swift bindings from.
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "hol_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+hol-core = { path = "../hol-core" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+uniffi = "0.33.0"
+uuid = "1.29.3"

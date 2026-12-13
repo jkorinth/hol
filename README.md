@@ -18,6 +18,10 @@ Early development. Server and web UI work; the iOS app is next.
 
 ## Development
 
+With Nix and direnv, `direnv allow` enters the development shell in `.nix`
+(Rust toolchain from `rust-toolchain.toml` with the wasm32 target,
+wasm-bindgen, cargo-deny).
+
 ```sh
 cp .env.example .env   # never commit .env
 cargo run -- user add alice

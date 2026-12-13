@@ -252,6 +252,9 @@ async def add(page, text):
     box = page.get_by_placeholder(ADD)
     await box.fill(text)
     await box.press("Enter")
+    # Adding opens the editor for details.
+    await expect(page.locator(".dialog")).to_be_visible()
+    await page.get_by_role("button", name="Schließen").click()
 
 
 async def set_category(page, item, category):

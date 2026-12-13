@@ -282,7 +282,7 @@ fn Shopping(
     };
 
     view! {
-        <AddBar list />
+        <AddBar list editing />
         <main class="shopping">
             {move || {
                 let (open, _) = view_data.get();
@@ -397,9 +397,9 @@ struct Hit {
 }
 
 /// The main input: fuzzy search over all items, Enter adds the best match,
-/// unknown names become new items.
+/// unknown names become new items. Adding opens the editor for details.
 #[component]
-fn AddBar(list: ListId) -> impl IntoView {
+fn AddBar(list: ListId, editing: RwSignal<Option<EntryId>>) -> impl IntoView {
     let t = texts();
     let sync = use_sync();
     let query = RwSignal::new(String::new());
@@ -428,14 +428,16 @@ fn AddBar(list: ListId) -> impl IntoView {
     };
 
     let add = move |item: ItemId| {
+        let id = EntryId::new();
         sync.apply(EntryOp::Add {
-            id: EntryId::new(),
+            id,
             list,
             item,
             quantity: None,
             note: String::new(),
         });
         query.set(String::new());
+        editing.set(Some(id));
     };
     let create = move || {
         let name = query.get_untracked().trim().to_owned();

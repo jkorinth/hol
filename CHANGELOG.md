@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0](https://github.com/jkorinth/hol/compare/v0.1.0...v0.2.0) (2026-12-13)
+
+
+### Features
+
+* add barcode lookup and category suggestions ([#9](https://github.com/jkorinth/hol/issues/9)) ([6c86f31](https://github.com/jkorinth/hol/commit/6c86f31b1e978005f7e98f55f00af1b92f1c3cb3))
+* add image search with attribution ([#10](https://github.com/jkorinth/hol/issues/10)) ([58132c4](https://github.com/jkorinth/hol/commit/58132c487e7f7441a9652d211a9d47e2446d85c7))
+* add item images ([#7](https://github.com/jkorinth/hol/issues/7)) ([753a001](https://github.com/jkorinth/hol/commit/753a001bfe185a9a4cc1f52621ba4412fa9a592b))
+* **web:** add Leptos web UI with live sync ([#5](https://github.com/jkorinth/hol/issues/5)) ([5c966fd](https://github.com/jkorinth/hol/commit/5c966fdd8757a312e98cbb903dc67f5578c9a944))
+
 ## 0.1.0 (2026-12-05)
 
 

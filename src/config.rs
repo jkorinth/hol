@@ -18,6 +18,15 @@ pub struct Config {
     /// `HOL_OPEN_FOOD_FACTS_URL`, default `https://world.openfoodfacts.org`.
     /// Empty disables product lookup by barcode.
     pub open_food_facts: Option<String>,
+    /// `HOL_WIKIPEDIA_URL` (with `{lang}`) and `HOL_COMMONS_URL`; image
+    /// search on Wikimedia. Either one empty disables it.
+    pub wikimedia: Option<(String, String)>,
+    /// `HOL_WIKIDATA_URL`, default `https://www.wikidata.org`: finds the
+    /// representative image of a term. Empty disables it.
+    pub wikidata: Option<String>,
+    /// `HOL_CONTACT`: contact sent in the User-Agent of outgoing requests,
+    /// as Wikimedia asks. Optional.
+    pub contact: Option<String>,
     /// `HOL_HTTPS`, default `true`: clients reach the server via HTTPS
     /// (usually through a reverse proxy). Enables `Secure` cookies and HSTS.
     /// Set to `false` only for plain HTTP inside a VPN.
@@ -47,6 +56,20 @@ impl Config {
             Ok(url) if url.trim().is_empty() => None,
             Ok(url) => Some(url),
         };
+        let wikipedia_url = std::env::var("HOL_WIKIPEDIA_URL")
+            .unwrap_or_else(|_| "https://{lang}.wikipedia.org".to_owned());
+        let commons = std::env::var("HOL_COMMONS_URL")
+            .unwrap_or_else(|_| "https://commons.wikimedia.org".to_owned());
+        let wikimedia = (!wikipedia_url.trim().is_empty() && !commons.trim().is_empty())
+            .then_some((wikipedia_url, commons));
+        let wikidata = match std::env::var("HOL_WIKIDATA_URL") {
+            Err(_) => Some("https://www.wikidata.org".to_owned()),
+            Ok(url) if url.trim().is_empty() => None,
+            Ok(url) => Some(url),
+        };
+        let contact = std::env::var("HOL_CONTACT")
+            .ok()
+            .filter(|c| !c.trim().is_empty());
         let web_dir = std::env::var_os("HOL_WEB_DIR")
             .map_or_else(|| PathBuf::from("web/dist"), PathBuf::from);
         Ok(Self {
@@ -54,6 +77,9 @@ impl Config {
             database,
             image_dir,
             open_food_facts,
+            wikimedia,
+            wikidata,
+            contact,
             https,
             web_dir,
         })

@@ -10,7 +10,8 @@ Status: accepted
 ## Decision
 
 All code is licensed AGPL-3.0-or-later. Every source file carries SPDX
-headers. Dependencies must use a compatible license, enforced by
+headers; third-party assets that cannot are declared in `REUSE.toml`, with
+their license texts in `LICENSES/`. Dependencies must use a compatible license, enforced by
 `cargo deny check` (`deny.toml`).
 
 ## Rationale

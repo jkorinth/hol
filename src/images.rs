@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use hol_core::ImageId;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage};
+use serde::{Deserialize, Serialize};
 
 /// Largest accepted upload.
 pub const MAX_UPLOAD: usize = 15 * 1024 * 1024;
@@ -37,18 +38,70 @@ pub enum ImageError {
     Io(#[from] std::io::Error),
 }
 
+/// Size of search result thumbnails.
+pub const THUMB_DIM: u32 = 256;
+
 /// Validates, cleans and re-encodes an uploaded image. CPU-heavy: call from
 /// a blocking task.
 pub fn process(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
+    process_to(bytes, MAX_DIM)
+}
+
+/// Like [`process`], fitting the result into `max_dim` × `max_dim`.
+pub fn process_to(bytes: &[u8], max_dim: u32) -> Result<Vec<u8>, ImageError> {
+    let img = decode(
+        bytes,
+        &[ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP],
+    )?;
+    let img = fit(img, max_dim);
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+        .encode_image(&flatten(&img))
+        .map_err(|_| ImageError::Invalid)?;
+    Ok(out)
+}
+
+/// Size of source icons.
+pub const ICON_DIM: u32 = 32;
+
+/// Re-encodes a site icon (ICO, PNG, …) as a small PNG, keeping
+/// transparency.
+pub fn icon(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
+    if bytes.len() > 256 * 1024 {
+        return Err(ImageError::TooLarge);
+    }
+    let img = decode(
+        bytes,
+        &[
+            ImageFormat::Ico,
+            ImageFormat::Png,
+            ImageFormat::Jpeg,
+            ImageFormat::WebP,
+        ],
+    )?;
+    let img = fit(img, ICON_DIM).into_rgba8();
+    let mut out = Vec::new();
+    img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+        .map_err(|_| ImageError::Invalid)?;
+    Ok(out)
+}
+
+fn fit(img: DynamicImage, max_dim: u32) -> DynamicImage {
+    if img.width() > max_dim || img.height() > max_dim {
+        img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
+    } else {
+        img
+    }
+}
+
+/// Decodes one of `formats` with strict limits, applying the orientation.
+fn decode(bytes: &[u8], formats: &[ImageFormat]) -> Result<DynamicImage, ImageError> {
     if bytes.len() > MAX_UPLOAD {
         return Err(ImageError::TooLarge);
     }
     // The format comes from the content, never from a client-provided type.
     let format = image::guess_format(bytes).map_err(|_| ImageError::Unsupported)?;
-    if !matches!(
-        format,
-        ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
-    ) {
+    if !formats.contains(&format) {
         return Err(ImageError::Unsupported);
     }
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
@@ -70,15 +123,7 @@ pub fn process(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
     if let Some(o) = orientation {
         img.apply_orientation(o);
     }
-    if img.width() > MAX_DIM || img.height() > MAX_DIM {
-        img = img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Lanczos3);
-    }
-
-    let mut out = Vec::new();
-    JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-        .encode_image(&flatten(&img))
-        .map_err(|_| ImageError::Invalid)?;
-    Ok(out)
+    Ok(img)
 }
 
 /// Drops transparency by blending onto white, so transparent areas do not
@@ -100,7 +145,31 @@ fn flatten(img: &DynamicImage) -> RgbImage {
     })
 }
 
-/// Image files on disk, one JPEG per [`ImageId`].
+/// Where an imported image comes from, for attribution.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Source {
+    /// E.g. "Open Food Facts" or "Wikimedia Commons".
+    pub source: String,
+    /// The attribution the license requires, as the author asks for it.
+    pub author: Option<String>,
+    pub license: Option<String>,
+    #[serde(default)]
+    pub license_url: Option<String>,
+    /// Page describing the original.
+    pub url: Option<String>,
+    /// Rights other than copyright, e.g. `trademarked`.
+    #[serde(default)]
+    pub restrictions: Vec<String>,
+}
+
+async fn write_atomic(path: &Path, data: Vec<u8>) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    tokio::fs::write(&tmp, data).await?;
+    tokio::fs::rename(&tmp, path).await
+}
+
+/// Image files on disk, one JPEG per [`ImageId`], plus a JSON file with the
+/// [`Source`] for imported images.
 #[derive(Clone, Debug)]
 pub struct Images {
     dir: PathBuf,
@@ -120,15 +189,35 @@ impl Images {
 
     /// Processes and stores an upload, returning its new ID.
     pub async fn store(&self, bytes: bytes::Bytes) -> Result<ImageId, ImageError> {
+        self.store_with_source(bytes, None).await
+    }
+
+    /// Like [`Images::store`], recording where the image comes from.
+    pub async fn store_with_source(
+        &self,
+        bytes: bytes::Bytes,
+        source: Option<Source>,
+    ) -> Result<ImageId, ImageError> {
         let jpeg = tokio::task::spawn_blocking(move || process(&bytes))
             .await
             .map_err(|_| ImageError::Invalid)??;
         let id = ImageId::new();
         let path = self.path(id);
-        let tmp = path.with_extension("tmp");
-        tokio::fs::write(&tmp, jpeg).await?;
-        tokio::fs::rename(&tmp, &path).await?;
+        if let Some(source) = source {
+            let json = serde_json::to_vec(&source).map_err(|_| ImageError::Invalid)?;
+            write_atomic(&path.with_extension("json"), json).await?;
+        }
+        write_atomic(&path, jpeg).await?;
         Ok(id)
+    }
+
+    /// Attribution of an imported image.
+    pub async fn source(&self, id: ImageId) -> Result<Option<Source>, ImageError> {
+        match tokio::fs::read(self.path(id).with_extension("json")).await {
+            Ok(b) => Ok(serde_json::from_slice(&b).ok()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// The stored JPEG, if it exists.

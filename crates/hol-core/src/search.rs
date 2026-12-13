@@ -54,7 +54,8 @@ fn distance(a: &[char], b: &[char], max: usize) -> usize {
 
 /// Scores how well `query` (folded) matches `name` (folded). Higher is
 /// better; `None` means no match.
-fn score(query: &str, name: &str) -> Option<i64> {
+#[must_use]
+pub fn score(query: &str, name: &str) -> Option<i64> {
     let len = |s: &str| i64::try_from(s.chars().count()).unwrap_or(i64::MAX);
     if name == query {
         return Some(1000);

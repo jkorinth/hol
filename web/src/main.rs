@@ -8,8 +8,10 @@
 #![allow(clippy::too_many_lines)]
 
 mod api;
+mod barcode;
 mod editor;
 mod i18n;
+mod image_search;
 mod scanner;
 mod settings;
 mod shopping;

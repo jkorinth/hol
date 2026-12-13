@@ -30,9 +30,12 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use crate::auth::{Auth, AuthError, Device, User};
+use crate::fetch::FetchError;
+use crate::image_search::{ImageSearch, SearchError, Sources};
 use crate::images::{ImageError, Images, MAX_UPLOAD};
 use crate::log::{Log, LoggedOp, SubmitError};
 use crate::lookup::{Lookup, LookupError};
+use crate::wikimedia::Wikimedia;
 
 const MAX_PAGE: i64 = 1000;
 const COOKIE_NAME: &str = "hol_token";
@@ -47,6 +50,8 @@ pub struct App {
     pub images: Images,
     /// Product lookup by barcode; `None` when disabled.
     pub lookup: Option<Lookup>,
+    pub wikimedia: Option<Wikimedia>,
+    pub image_search: ImageSearch,
     /// Clients use HTTPS: `Secure` cookies and HSTS.
     pub https: bool,
     /// Directory with the built web UI, served at `/`.
@@ -62,6 +67,8 @@ impl App {
             auth,
             images,
             lookup: None,
+            wikimedia: None,
+            image_search: ImageSearch::new(None, None),
             https,
             web_dir: None,
         }
@@ -71,6 +78,15 @@ impl App {
     #[must_use]
     pub fn with_lookup(mut self, lookup: Lookup) -> Self {
         self.lookup = Some(lookup);
+        self.image_search = ImageSearch::new(self.lookup.clone(), self.wikimedia.clone());
+        self
+    }
+
+    /// Enables image search on Wikipedia and Wikimedia Commons.
+    #[must_use]
+    pub fn with_wikimedia(mut self, wikimedia: Wikimedia) -> Self {
+        self.wikimedia = Some(wikimedia);
+        self.image_search = ImageSearch::new(self.lookup.clone(), self.wikimedia.clone());
         self
     }
 
@@ -109,6 +125,13 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/images/{id}", get(image))
         .route("/api/v1/lookup/{barcode}", get(lookup))
         .route("/api/v1/lookup/{barcode}/image", post(import_image))
+        .route("/api/v1/images/{id}/source", get(image_source))
+        .route("/api/v1/image-credits", get(image_credits))
+        .route("/api/v1/image-search", get(search_images))
+        .route("/api/v1/image-sources", get(image_sources))
+        .route("/api/v1/image-sources/{id}/icon", get(source_icon))
+        .route("/api/v1/image-search/{token}", post(import_candidate))
+        .route("/api/v1/image-search/{token}/thumb", get(candidate_thumb))
         .route_layer(middleware::from_fn_with_state(app.clone(), require_auth));
     let https = app.https;
     let web_dir = app.web_dir.clone();
@@ -282,8 +305,13 @@ fn image_error(e: ImageError) -> Response {
 fn lookup_error(e: &LookupError) -> Response {
     match e {
         LookupError::InvalidBarcode => error(StatusCode::BAD_REQUEST, &e.to_string()),
-        LookupError::Upstream | LookupError::TooLarge => {
-            error(StatusCode::BAD_GATEWAY, &e.to_string())
+        LookupError::Fetch(FetchError::RateLimited(_)) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product database busy, try again later",
+        ),
+        LookupError::Fetch(_) | LookupError::Invalid => {
+            tracing::warn!(error = %e, "product lookup failed");
+            error(StatusCode::BAD_GATEWAY, "product database not reachable")
         }
     }
 }
@@ -334,10 +362,135 @@ async fn import_image(
         Ok(None) => return error(StatusCode::NOT_FOUND, "no product image"),
         Err(e) => return lookup_error(&e),
     };
-    match app.images.store(bytes).await {
+    match app
+        .images
+        .store_with_source(bytes, Some(lookup.source(&barcode)))
+        .await
+    {
         Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
         Err(e) => image_error(e),
     }
+}
+
+fn search_error(e: SearchError) -> Response {
+    match e {
+        SearchError::InvalidQuery => error(StatusCode::BAD_REQUEST, &e.to_string()),
+        SearchError::UnknownToken | SearchError::UnknownSource | SearchError::NoIcon => {
+            error(StatusCode::NOT_FOUND, &e.to_string())
+        }
+        SearchError::Upstream => error(StatusCode::BAD_GATEWAY, &e.to_string()),
+        SearchError::Image(e) => image_error(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    #[serde(default)]
+    lang: String,
+    /// `wikipedia`, `products`, `commons`, `wikimedia` (both Wikimedia
+    /// sources) or absent for all.
+    source: Option<Sources>,
+}
+
+async fn search_images(State(app): State<App>, Query(q): Query<SearchQuery>) -> Response {
+    if !app.image_search.is_enabled() {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "image search is disabled");
+    }
+    let which = q.source.unwrap_or(Sources::All);
+    match app.image_search.search_in(&q.q, &q.lang, which).await {
+        Ok(result) => Json(result).into_response(),
+        Err(e) => search_error(e),
+    }
+}
+
+async fn image_sources(State(app): State<App>) -> Response {
+    Json(app.image_search.sources()).into_response()
+}
+
+async fn source_icon(State(app): State<App>, Path(id): Path<String>) -> Response {
+    match app.image_search.icon(&id).await {
+        Ok(png) => (
+            [
+                (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                (
+                    CACHE_CONTROL,
+                    HeaderValue::from_static("private, max-age=86400"),
+                ),
+            ],
+            png,
+        )
+            .into_response(),
+        Err(e) => search_error(e),
+    }
+}
+
+async fn candidate_thumb(State(app): State<App>, Path(token): Path<Uuid>) -> Response {
+    match app.image_search.thumb(token).await {
+        Ok(jpeg) => (
+            [
+                (CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),
+                (
+                    CACHE_CONTROL,
+                    HeaderValue::from_static("private, max-age=900"),
+                ),
+            ],
+            jpeg,
+        )
+            .into_response(),
+        Err(e) => search_error(e),
+    }
+}
+
+async fn import_candidate(
+    State(app): State<App>,
+    Path(token): Path<Uuid>,
+    Query(q): Query<Lang>,
+) -> Response {
+    match app.image_search.import(token, &q.lang, &app.images).await {
+        Ok(imported) => (StatusCode::CREATED, Json(imported)).into_response(),
+        Err(e) => search_error(e),
+    }
+}
+
+async fn image_source(State(app): State<App>, Path(id): Path<Uuid>) -> Response {
+    match app.images.source(hol_core::ImageId(id)).await {
+        // `null` for own photos, which need no attribution.
+        Ok(source) => Json(source).into_response(),
+        Err(e) => internal(&e),
+    }
+}
+
+#[derive(Serialize)]
+struct Credit {
+    image: hol_core::ImageId,
+    item: String,
+    #[serde(flatten)]
+    source: crate::images::Source,
+}
+
+/// Attribution for every imported image currently used by an item.
+async fn image_credits(State(app): State<App>) -> Response {
+    let (_, state) = app.log.snapshot().await;
+    let mut items: Vec<_> = state
+        .items
+        .values()
+        .filter_map(|i| i.image.map(|img| (img, i.name.clone())))
+        .collect();
+    items.sort_by_cached_key(|a| a.1.to_lowercase());
+    let mut credits = Vec::new();
+    for (image, item) in items {
+        match app.images.source(image).await {
+            Ok(Some(source)) => credits.push(Credit {
+                image,
+                item,
+                source,
+            }),
+            Ok(None) => {}
+            Err(e) => return internal(&e),
+        }
+    }
+    Json(credits).into_response()
 }
 
 async fn upload_image(State(app): State<App>, body: bytes::Bytes) -> Response {

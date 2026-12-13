@@ -79,11 +79,11 @@ fn create(sync: Sync, list: ListId, name: &str, product: Option<Product>, barcod
     }
 }
 
-/// Camera stream and detector, if the browser supports both.
+/// Camera stream and the native detector, if the browser has one.
 #[derive(Clone)]
 struct Camera {
     stream: MediaStream,
-    detector: JsValue,
+    detector: Option<JsValue>,
 }
 
 impl Camera {
@@ -102,6 +102,14 @@ fn stop(camera: StoredValue<Option<Camera>, LocalStorage>) {
     }
 }
 
+/// Why the camera is not used.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoCamera {
+    /// Browsers allow cameras only on HTTPS or localhost.
+    Insecure,
+    Denied,
+}
+
 fn barcode_detector() -> Option<JsValue> {
     let class = js_sys::Reflect::get(&window(), &"BarcodeDetector".into()).ok()?;
     let class: js_sys::Function = class.dyn_into().ok()?;
@@ -114,36 +122,78 @@ fn barcode_detector() -> Option<JsValue> {
     js_sys::Reflect::construct(&class, &js_sys::Array::of1(&options)).ok()
 }
 
-async fn start_camera(video: &HtmlVideoElement) -> Option<Camera> {
-    let detector = barcode_detector()?;
-    let devices = window().navigator().media_devices().ok()?;
+async fn start_camera(video: &HtmlVideoElement) -> Result<Camera, NoCamera> {
+    if !window().is_secure_context() {
+        return Err(NoCamera::Insecure);
+    }
+    let devices = window()
+        .navigator()
+        .media_devices()
+        .map_err(|_| NoCamera::Insecure)?;
     let constraints = MediaStreamConstraints::new();
     let video_opts = js_sys::Object::new();
-    js_sys::Reflect::set(&video_opts, &"facingMode".into(), &"environment".into()).ok()?;
+    let _ = js_sys::Reflect::set(&video_opts, &"facingMode".into(), &"environment".into());
     constraints.set_video(&video_opts);
-    let promise = devices.get_user_media_with_constraints(&constraints).ok()?;
-    let stream: MediaStream = JsFuture::from(promise).await.ok()?.dyn_into().ok()?;
+    let promise = devices
+        .get_user_media_with_constraints(&constraints)
+        .map_err(|_| NoCamera::Denied)?;
+    let stream: MediaStream = JsFuture::from(promise)
+        .await
+        .ok()
+        .and_then(|s| s.dyn_into().ok())
+        .ok_or(NoCamera::Denied)?;
     video.set_src_object(Some(&stream));
     let _ = video.play();
-    Some(Camera { stream, detector })
+    Ok(Camera {
+        stream,
+        detector: barcode_detector(),
+    })
 }
 
-/// The first barcode the detector sees in the current video frame.
-async fn detect(camera: &Camera, video: &HtmlVideoElement) -> Option<String> {
-    let detect: js_sys::Function = js_sys::Reflect::get(&camera.detector, &"detect".into())
+/// The first barcode the native detector sees in the current video frame.
+async fn detect_native(detector: &JsValue, video: &HtmlVideoElement) -> Option<String> {
+    let detect: js_sys::Function = js_sys::Reflect::get(detector, &"detect".into())
         .ok()?
         .dyn_into()
         .ok()?;
-    let promise: js_sys::Promise = detect
-        .call1(&camera.detector, video)
-        .ok()?
-        .dyn_into()
-        .ok()?;
+    let promise: js_sys::Promise = detect.call1(detector, video).ok()?.dyn_into().ok()?;
     let found: js_sys::Array = JsFuture::from(promise).await.ok()?.dyn_into().ok()?;
     let first = found.get(0);
     js_sys::Reflect::get(&first, &"rawValue".into())
         .ok()?
         .as_string()
+}
+
+/// Width frames are scaled to for decoding in WebAssembly.
+const DECODE_WIDTH: u32 = 800;
+
+/// Decodes the current video frame in WebAssembly.
+fn detect_wasm(video: &HtmlVideoElement) -> Option<String> {
+    let (vw, vh) = (video.video_width(), video.video_height());
+    if vw == 0 || vh == 0 {
+        return None;
+    }
+    let w = vw.min(DECODE_WIDTH);
+    let h = u32::try_from(u64::from(vh) * u64::from(w) / u64::from(vw)).ok()?;
+    let canvas: web_sys::HtmlCanvasElement =
+        document().create_element("canvas").ok()?.dyn_into().ok()?;
+    canvas.set_width(w);
+    canvas.set_height(h);
+    let ctx: web_sys::CanvasRenderingContext2d = canvas.get_context("2d").ok()??.dyn_into().ok()?;
+    ctx.draw_image_with_html_video_element_and_dw_and_dh(video, 0.0, 0.0, w.into(), h.into())
+        .ok()?;
+    let data = ctx
+        .get_image_data(0.0, 0.0, w.into(), h.into())
+        .ok()?
+        .data();
+    crate::barcode::decode(crate::barcode::luma(&data), w, h)
+}
+
+async fn detect(camera: &Camera, video: &HtmlVideoElement) -> Option<String> {
+    match &camera.detector {
+        Some(d) => detect_native(d, video).await,
+        None => detect_wasm(video),
+    }
 }
 
 #[component]
@@ -154,6 +204,7 @@ pub fn Scanner(list: ListId, open: RwSignal<bool>) -> impl IntoView {
     let name = RwSignal::new(String::new());
     let phase = RwSignal::new(Phase::Input);
     let camera_on = RwSignal::new(false);
+    let no_camera = RwSignal::new(None::<NoCamera>);
     let video = NodeRef::<leptos::html::Video>::new();
     let camera = StoredValue::new_local(None::<Camera>);
     let close = move || open.set(false);
@@ -197,24 +248,41 @@ pub fn Scanner(list: ListId, open: RwSignal<bool>) -> impl IntoView {
     Effect::new(move || {
         let Some(el) = video.get() else { return };
         spawn_local(async move {
-            let Some(c) = start_camera(&el).await else {
-                return;
+            // The dialog may close while this runs, disposing its signals:
+            // only the `try_` accessors are safe after an await.
+            let c = match start_camera(&el).await {
+                Ok(c) => c,
+                Err(reason) => {
+                    no_camera.try_set(Some(reason));
+                    return;
+                }
             };
-            camera.set_value(Some(c));
-            camera_on.set(true);
+            // Returns the value if the dialog closed while the camera
+            // started; turn it off again.
+            if let Some(Some(c)) = camera.try_set_value(Some(c)) {
+                c.stop();
+                return;
+            }
+            camera_on.try_set(true);
             loop {
                 sleep(300).await;
-                if !open.get_untracked() || phase.get_untracked() != Phase::Input {
+                if open.try_get_untracked() != Some(true)
+                    || phase.try_get_untracked() != Some(Phase::Input)
+                {
                     break;
                 }
-                let Some(c) = camera.get_value() else { break };
+                let Some(c) = camera.try_get_value().flatten() else {
+                    break;
+                };
                 if let Some(found) = detect(&c, &el).await {
-                    handle(found);
+                    if phase.try_get_untracked().is_some() {
+                        handle(found);
+                    }
                     break;
                 }
             }
             stop(camera);
-            camera_on.set(false);
+            camera_on.try_set(false);
         });
     });
     on_cleanup(move || stop(camera));
@@ -251,6 +319,17 @@ pub fn Scanner(list: ListId, open: RwSignal<bool>) -> impl IntoView {
                     playsinline
                 ></video>
                 <p class="muted">{t.scan_hint}</p>
+                {move || {
+                    no_camera
+                        .get()
+                        .map(|reason| {
+                            let text = match reason {
+                                NoCamera::Insecure => t.camera_insecure,
+                                NoCamera::Denied => t.camera_denied,
+                            };
+                            view! { <p class="muted camera-note">{text}</p> }
+                        })
+                }}
                 <form class="add-named" on:submit=submit_code>
                     <input
                         type="text"

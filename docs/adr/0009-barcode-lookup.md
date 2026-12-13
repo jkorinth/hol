@@ -23,8 +23,11 @@ Status: accepted
 - Known barcodes add the existing item without a lookup. New items get a
   category suggested from similarly named items of the household
   (`hol_core::suggest`), which also applies to items typed in by name.
-- The web UI scans with the browser's `BarcodeDetector` where available and
-  always offers typing the number. The iOS app will use VisionKit.
+- The web UI scans with the browser's `BarcodeDetector` where available,
+  otherwise decodes camera frames in WebAssembly with rxing (EAN/UPC only),
+  and always offers typing the number. The camera needs a secure context
+  (HTTPS or localhost); the UI says so instead of failing silently. The iOS
+  app will use VisionKit.
 
 ## Rationale
 
@@ -34,5 +37,8 @@ Status: accepted
   server request arbitrary URLs (SSRF).
 - Learning categories from the household's own items fits its own naming
   and store layout better than a global mapping, and needs no data upload.
-- `BarcodeDetector` is missing in Safari and desktop Chrome on Linux, so
-  manual entry is the reliable fallback, and the path the e2e test covers.
+- `BarcodeDetector` is missing in Firefox, Safari and desktop Chrome on
+  Linux; decoding locally keeps camera frames on the device. Limiting rxing
+  to retail formats keeps the WebAssembly small.
+- The e2e test scans a fake camera showing an EAN-13 code in headless
+  Chrome, which has no `BarcodeDetector`, so it covers the wasm decoder.

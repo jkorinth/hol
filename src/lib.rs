@@ -8,9 +8,13 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod fetch;
+pub mod image_search;
 pub mod images;
 pub mod log;
 pub mod lookup;
+pub mod openmoji;
+pub mod wikimedia;
 
 pub use api::App;
 pub use config::Config;

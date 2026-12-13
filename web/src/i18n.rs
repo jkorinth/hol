@@ -48,12 +48,25 @@ pub struct Texts {
     pub upload_failed: &'static str,
     pub scan: &'static str,
     pub scan_hint: &'static str,
+    pub camera_insecure: &'static str,
+    pub camera_denied: &'static str,
     pub barcode: &'static str,
     pub look_up: &'static str,
     pub looking_up: &'static str,
     pub not_found: &'static str,
     pub add: &'static str,
     pub cancel: &'static str,
+    pub search_image: &'static str,
+    pub searching: &'static str,
+    pub no_results: &'static str,
+    pub source_busy: &'static str,
+    pub source_failed: &'static str,
+    pub image_credit: &'static str,
+    pub image_credits: &'static str,
+    pub language: &'static str,
+    pub language_auto: &'static str,
+    pub no_credits: &'static str,
+    pub trademark_note: &'static str,
     pub offline: &'static str,
     pub connecting: &'static str,
     pub units: [(&'static str, hol_core::Unit); 6],
@@ -106,12 +119,25 @@ pub const EN: Texts = Texts {
     upload_failed: "Upload failed",
     scan: "Scan barcode",
     scan_hint: "Point the camera at a barcode, or type the number.",
+    camera_insecure: "The camera only works over HTTPS or on localhost.",
+    camera_denied: "No camera access. Allow it in the browser to scan.",
     barcode: "Barcode",
     look_up: "Look up",
     looking_up: "Looking up…",
     not_found: "Unknown product. Name it to add it.",
     add: "Add",
     cancel: "Cancel",
+    search_image: "Find image…",
+    searching: "Searching…",
+    no_results: "No images found.",
+    source_busy: "busy, try again in a minute",
+    source_failed: "not reachable",
+    image_credit: "Image",
+    image_credits: "Image credits",
+    language: "Language (also for image search)",
+    language_auto: "Like the browser",
+    no_credits: "No imported images.",
+    trademark_note: "May show trademarks or protected designs.",
     offline: "Offline – changes are sent when reconnected",
     connecting: "Connecting…",
     units: [
@@ -169,12 +195,25 @@ pub const DE: Texts = Texts {
     upload_failed: "Hochladen fehlgeschlagen",
     scan: "Barcode scannen",
     scan_hint: "Kamera auf den Barcode halten oder die Nummer eingeben.",
+    camera_insecure: "Die Kamera geht nur über HTTPS oder auf localhost.",
+    camera_denied: "Kein Kamerazugriff. Zum Scannen im Browser erlauben.",
     barcode: "Barcode",
     look_up: "Suchen",
     looking_up: "Suche…",
     not_found: "Unbekanntes Produkt. Gib ihm einen Namen.",
     add: "Hinzufügen",
     cancel: "Abbrechen",
+    search_image: "Bild suchen…",
+    searching: "Suche…",
+    no_results: "Keine Bilder gefunden.",
+    source_busy: "ausgelastet, gleich nochmal versuchen",
+    source_failed: "nicht erreichbar",
+    image_credit: "Bild",
+    image_credits: "Bildnachweise",
+    language: "Sprache (auch für die Bildsuche)",
+    language_auto: "Wie im Browser",
+    no_credits: "Keine importierten Bilder.",
+    trademark_note: "Kann Marken oder geschützte Designs zeigen.",
     offline: "Offline – Änderungen werden nachgereicht",
     connecting: "Verbinde…",
     units: [
@@ -187,12 +226,17 @@ pub const DE: Texts = Texts {
     ],
 };
 
-/// Texts for the browser's preferred language.
+/// Where the chosen language is kept; absent means "like the browser".
+pub const LANG_KEY: &str = "hol.lang";
+
+/// Texts for the chosen language, or the browser's.
 pub fn texts() -> &'static Texts {
-    let lang = leptos::prelude::window()
-        .navigator()
-        .language()
-        .unwrap_or_default();
+    let lang = crate::util::load(LANG_KEY).unwrap_or_else(|| {
+        leptos::prelude::window()
+            .navigator()
+            .language()
+            .unwrap_or_default()
+    });
     if lang.starts_with("de") { &DE } else { &EN }
 }
 

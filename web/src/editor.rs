@@ -84,8 +84,23 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
     };
 
     let uploading = RwSignal::new(false);
+    let searching = RwSignal::new(false);
 
-    move || {
+    // Attribution for imported images.
+    let credit = RwSignal::new(None::<api::Source>);
+    Effect::new(move || {
+        let image = data.with(|d| d.as_ref().and_then(|d| d.item.image));
+        credit.set(None);
+        if let Some(id) = image {
+            spawn_local(async move {
+                if let Ok(source) = api::image_source(id).await {
+                    credit.set(source);
+                }
+            });
+        }
+    });
+
+    let editor = move || {
         let d = data.get()?;
         let item_id = d.item.id;
         let entry_id = d.entry.id;
@@ -125,6 +140,7 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
                                     on:change=on_file
                                 />
                             </label>
+                            <button on:click=move |_| searching.set(true)>{t.search_image}</button>
                             {image
                                 .is_some()
                                 .then(|| {
@@ -139,6 +155,7 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
                                 })}
                         </div>
                     </div>
+                    {move || credit.get().map(|c| view! { <Credit source=c /> })}
                     <label>
                         {t.name}
                         <input
@@ -260,5 +277,50 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
                 </div>
             </div>
         })
+    };
+
+    let target =
+        move || data.with_untracked(|d| d.as_ref().map(|d| (d.item.id, d.item.name.clone())));
+    view! {
+        {editor}
+        {move || {
+            searching
+                .get()
+                .then(target)
+                .flatten()
+                .map(|(item, name)| {
+                    view! { <crate::image_search::ImageSearch item name open=searching /> }
+                })
+        }}
+    }
+}
+
+/// "Image: Wikimedia Commons · Jane Doe · CC BY-SA 4.0", linking to the
+/// original and the license.
+#[component]
+pub fn Credit(source: api::Source) -> impl IntoView {
+    let t = texts();
+    let link = |text: String, url: Option<String>| match url {
+        Some(url) => view! {
+            <a href=url target="_blank" rel="noopener noreferrer">
+                {text}
+            </a>
+        }
+        .into_any(),
+        None => text.into_any(),
+    };
+    let trademarks = source
+        .restrictions
+        .iter()
+        .any(|r| r == "trademarked" || r == "design");
+    view! {
+        <p class="credit">
+            {t.image_credit}
+            ": "
+            {link(source.name, source.url)}
+            {source.author.map(|a| format!(" · {a}"))}
+            {source.license.map(|l| view! { " · " {link(l, source.license_url)} })}
+            {trademarks.then(|| view! { <br /> {t.trademark_note} })}
+        </p>
     }
 }

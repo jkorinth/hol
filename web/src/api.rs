@@ -147,6 +147,113 @@ pub async fn import_image(barcode: &str, lang: &str) -> Result<ImageId, ApiError
     Ok(up.id)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Candidate {
+    pub token: String,
+    /// Same image across responses, for dropping duplicates.
+    pub key: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SourceStatus {
+    pub id: String,
+    pub source: String,
+    /// `ok`, `busy` or `failed`.
+    pub status: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SearchResult {
+    pub candidates: Vec<Candidate>,
+    pub sources: Vec<SourceStatus>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Imported {
+    pub id: ImageId,
+    pub barcode: Option<String>,
+    pub details: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Source {
+    /// E.g. "Wikimedia Commons".
+    #[serde(rename = "source")]
+    pub name: String,
+    pub author: Option<String>,
+    pub license: Option<String>,
+    #[serde(default)]
+    pub license_url: Option<String>,
+    pub url: Option<String>,
+    #[serde(default)]
+    pub restrictions: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CreditEntry {
+    pub image: ImageId,
+    pub item: String,
+    #[serde(flatten)]
+    pub source: Source,
+}
+
+/// Attribution for all imported images in use.
+pub async fn image_credits() -> Result<Vec<CreditEntry>, ApiError> {
+    json(check(Request::get("/api/v1/image-credits").send().await).await?).await
+}
+
+fn encode(s: &str) -> String {
+    js_sys::encode_uri_component(s).into()
+}
+
+/// Searches images in the product database and on Wikimedia, via the
+/// server.
+/// `source` is an [`ImageSource`] id.
+pub async fn search_images(
+    query: &str,
+    lang: &str,
+    source: &str,
+) -> Result<SearchResult, ApiError> {
+    let url = format!(
+        "/api/v1/image-search?q={}&lang={lang}&source={source}",
+        encode(query)
+    );
+    json(check(Request::get(&url).send().await).await?).await
+}
+
+/// An image source enabled on the server, in display order.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ImageSource {
+    pub id: String,
+    pub name: String,
+}
+
+pub async fn image_sources() -> Result<Vec<ImageSource>, ApiError> {
+    json(check(Request::get("/api/v1/image-sources").send().await).await?).await
+}
+
+pub fn source_icon_url(id: &str) -> String {
+    format!("/api/v1/image-sources/{}/icon", encode(id))
+}
+
+pub fn candidate_thumb_url(token: &str) -> String {
+    format!("/api/v1/image-search/{}/thumb", encode(token))
+}
+
+pub async fn import_candidate(token: &str, lang: &str) -> Result<Imported, ApiError> {
+    let url = format!("/api/v1/image-search/{}?lang={lang}", encode(token));
+    json(check(Request::post(&url).send().await).await?).await
+}
+
+/// Attribution of an imported image; `None` for own photos.
+pub async fn image_source(id: ImageId) -> Result<Option<Source>, ApiError> {
+    let url = format!("/api/v1/images/{id}/source");
+    json(check(Request::get(&url).send().await).await?).await
+}
+
 /// URL of a stored image.
 pub fn image_url(id: ImageId) -> String {
     format!("/api/v1/images/{id}")

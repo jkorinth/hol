@@ -101,6 +101,8 @@ pub fn Settings(open: RwSignal<bool>, #[prop(into)] on_logout: Callback<()>) -> 
                         .map(|(id, name)| view! { <StoreOrder id name /> })
                         .collect_view()
                 }}
+                <Language />
+                <ImageCredits />
                 <div class="actions">
                     <button on:click=logout>{t.log_out}</button>
                     <button class="primary" on:click=move |_| open.set(false)>
@@ -247,5 +249,77 @@ fn StoreOrder(id: StoreId, name: String) -> impl IntoView {
                 }}
             </ol>
         </details>
+    }
+}
+
+/// Attribution for all imported images, loaded when opened.
+#[component]
+fn ImageCredits() -> impl IntoView {
+    let t = texts();
+    let credits = RwSignal::new(None::<Vec<api::CreditEntry>>);
+    let load = move |_| {
+        if credits.get_untracked().is_none() {
+            spawn_local(async move {
+                credits.set(Some(api::image_credits().await.unwrap_or_default()));
+            });
+        }
+    };
+    view! {
+        <details class="credits" on:toggle=load>
+            <summary>{t.image_credits}</summary>
+            {move || {
+                credits
+                    .get()
+                    .map(|list| {
+                        if list.is_empty() {
+                            return view! { <p class="muted">{t.no_credits}</p> }.into_any();
+                        }
+                        list.into_iter()
+                            .map(|c| {
+                                view! {
+                                    <div class="credit-row">
+                                        <img src=api::image_url(c.image) alt="" loading="lazy" />
+                                        <div>
+                                            <strong>{c.item}</strong>
+                                            <crate::editor::Credit source=c.source />
+                                        </div>
+                                    </div>
+                                }
+                            })
+                            .collect_view()
+                            .into_any()
+                    })
+            }}
+        </details>
+    }
+}
+
+/// UI language, which also picks the Wikipedia to search. Changing it
+/// reloads the page.
+#[component]
+fn Language() -> impl IntoView {
+    let t = texts();
+    let current = util::load(crate::i18n::LANG_KEY).unwrap_or_default();
+    let options = [("", t.language_auto), ("de", "Deutsch"), ("en", "English")];
+    view! {
+        <label>
+            {t.language}
+            <select on:change=move |ev| {
+                let v = event_target_value(&ev);
+                util::store(crate::i18n::LANG_KEY, (!v.is_empty()).then_some(v.as_str()));
+                let _ = window().location().reload();
+            }>
+                {options
+                    .into_iter()
+                    .map(|(value, label)| {
+                        view! {
+                            <option value=value selected=current == value>
+                                {label}
+                            </option>
+                        }
+                    })
+                    .collect_view()}
+            </select>
+        </label>
     }
 }

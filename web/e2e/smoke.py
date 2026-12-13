@@ -8,8 +8,10 @@ password in E2E_PASSWORD. Environment:
     HOL_E2E_URL      server URL (default http://127.0.0.1:8080/)
     HOL_E2E_CHROME   Chrome binary (default /usr/bin/google-chrome)
     HOL_E2E_SHOTS    directory for screenshots (optional)
-    HOL_E2E_OFF_PORT port for the fake product database (default 8098); start
-                     the server with HOL_OPEN_FOOD_FACTS_URL pointing to it
+    HOL_E2E_OFF_PORT port for the fake external sources (default 8098); start
+                     the server with HOL_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8098,
+                     HOL_WIKIPEDIA_URL=http://127.0.0.1:8098/{lang} and
+                     HOL_COMMONS_URL=http://127.0.0.1:8098/commons/
 
 Run: pip install playwright && python3 web/e2e/smoke.py
 """
@@ -20,8 +22,10 @@ import os
 import struct
 import sys
 import threading
+import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
@@ -52,11 +56,84 @@ def png(width, height, rgb):
     )
 
 
-class FakeProductDatabase(BaseHTTPRequestHandler):
-    """Answers like Open Food Facts for one product."""
+class FakeSources(BaseHTTPRequestHandler):
+    """Answers like Open Food Facts, Wikipedia and Wikimedia Commons."""
 
     def do_GET(self):
-        if self.path.startswith("/api/v2/product/4000000000017"):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        image = f"http://127.0.0.1:{OFF_PORT}/front.png"
+        if url.path == "/de/w/api.php" and "pageimages" in query.get("prop", [""])[0]:
+            body = json.dumps({"query": {"pages": [{
+                "title": "Pastinake", "index": 1, "pageimage": "Pastinake.jpg",
+                "thumbnail": {"source": image},
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/de/w/api.php":
+            body = json.dumps({"query": {"pages": [{
+                "title": "File:Pastinake.jpg", "imageinfo": [{
+                    "thumburl": image, "mime": "image/jpeg",
+                    "descriptionurl": "https://commons.wikimedia.org/wiki/File:Pastinake.jpg",
+                    "extmetadata": {
+                        "Artist": {"value": "<a href='//x'>Jane Doe</a>"},
+                        "License": {"value": "cc-by-sa-4.0"},
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
+                    },
+                }],
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/wikidata/w/api.php" and query.get("action") == ["wbsearchentities"]:
+            body = json.dumps({"search": [
+                {"id": "Q1", "label": "Pastinake", "description": "Gemüsepflanze"},
+            ]}).encode()
+            kind = "application/json"
+        elif url.path == "/wikidata/w/api.php":
+            # The same file as the Wikipedia article's: shown once.
+            body = json.dumps({"claims": {"P18": [{
+                "rank": "normal", "mainsnak": {"datavalue": {"value": "Pastinake.jpg"}},
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/commons/w/api.php" and "titles" in query:
+            body = json.dumps({"query": {"pages": [{
+                "title": "File:Pastinake.jpg", "imageinfo": [{
+                    "thumburl": image, "mime": "image/jpeg",
+                    "extmetadata": {
+                        "Artist": {"value": "<a href='//x'>Jane Doe</a>"},
+                        "License": {"value": "cc-by-sa-4.0"},
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
+                    },
+                }],
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/commons/w/api.php":
+            body = json.dumps({"query": {"pages": [{
+                "title": "File:Pastinaken_Markt.jpg", "index": 1,
+                "imageinfo": [{"thumburl": image, "mime": "image/jpeg",
+                               "extmetadata": {"License": {"value": "cc0"}}}],
+            }, {
+                # Personality rights: never offered.
+                "title": "File:Bauer_mit_Pastinake.jpg", "index": 2,
+                "imageinfo": [{"thumburl": image, "mime": "image/jpeg",
+                               "extmetadata": {"License": {"value": "cc0"},
+                                               "Restrictions": {"value": "personality"}}}],
+            }]}}).encode()
+            kind = "application/json"
+        elif url.path == "/cgi/search.pl":
+            # Slow, like the real one: other sources answer first.
+            time.sleep(2)
+            body, kind = b'{"products": []}', "application/json"
+        elif url.path in (
+            "/en/static/favicon/wikipedia.ico",
+            "/commons/static/favicon/commons.ico",
+            "/wikidata/static/favicon/wikidata.ico",
+        ):
+            body, kind = png(64, 64, (30, 30, 30)), "image/png"
+        elif self.path.startswith("/api/v2/product/4006381333931"):
+            body = json.dumps({"status": 1, "product": {"product_name_de": "Kaffeebohnen"}}).encode()
+            kind = "application/json"
+        elif self.path.startswith("/api/v2/product/4000000000017"):
             body = json.dumps(
                 {
                     "status": 1,
@@ -87,8 +164,52 @@ class FakeProductDatabase(BaseHTTPRequestHandler):
         pass
 
 
+def ean13_y4m(code, path, width=640, height=360):
+    """A short fake camera video showing an EAN-13 code, for Chrome's
+    --use-file-for-fake-video-capture."""
+    L = ["0001101", "0011001", "0010011", "0111101", "0100011",
+         "0110001", "0101111", "0111011", "0110111", "0001011"]
+    G = ["0100111", "0110011", "0011011", "0100001", "0011101",
+         "0111001", "0000101", "0010001", "0001001", "0010111"]
+    PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG",
+              "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"]
+    d = [int(c) for c in code]
+    bits = "101"
+    for i, p in enumerate(PARITY[d[0]]):
+        bits += (L if p == "L" else G)[d[i + 1]]
+    bits += "01010"
+    for n in d[7:]:
+        bits += "".join("1" if c == "0" else "0" for c in L[n])
+    bits += "101"
+    module = 4
+    left = (width - len(bits) * module) // 2
+    row = bytearray([235] * width)
+    for i, b in enumerate(bits):
+        if b == "1":
+            for x in range(module):
+                row[left + i * module + x] = 16
+    top, bottom = height // 4, height * 3 // 4
+    y_plane = b"".join(bytes(row) if top <= y < bottom else bytes([235] * width)
+                       for y in range(height))
+    chroma = bytes([128] * (width // 2 * height // 2))
+    with open(path, "wb") as f:
+        f.write(f"YUV4MPEG2 W{width} H{height} F10:1 Ip A1:1 C420jpeg\n".encode())
+        for _ in range(10):
+            f.write(b"FRAME\n" + y_plane + chroma + chroma)
+
+
 async def loaded(img):
     return await img.evaluate("i => i.complete && i.naturalWidth > 0")
+
+
+async def eventually(check, timeout=10.0):
+    """Polls an async check. Playwright's wait_for_function would evaluate a
+    string, which our CSP forbids."""
+    for _ in range(int(timeout * 10)):
+        if await check():
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError("condition not met in time")
 
 
 async def shot(page, name):
@@ -109,9 +230,10 @@ async def new_page(browser, user):
             problems.append(f"{user}: console {msg.type}: {msg.text}")
 
     def on_response(res):
-        # Expected: the session check before login, unknown barcodes.
+        # Expected: the session check before login, unknown barcodes, a
+        # source without an icon.
         expected = (res.status == 401 and res.url.endswith("/api/v1/me")) or (
-            res.status == 404 and "/api/v1/lookup/" in res.url
+            res.status == 404 and ("/api/v1/lookup/" in res.url or res.url.endswith("/icon"))
         )
         if res.status >= 400 and not expected:
             problems.append(f"{user}: HTTP {res.status} for {res.url}")
@@ -143,11 +265,22 @@ async def groups(page):
 
 
 async def main():
-    off = ThreadingHTTPServer(("127.0.0.1", OFF_PORT), FakeProductDatabase)
+    off = ThreadingHTTPServer(("127.0.0.1", OFF_PORT), FakeSources)
     threading.Thread(target=off.serve_forever, daemon=True).start()
+    video = os.path.join(os.environ.get("TMPDIR", "/tmp"), "hol-e2e-barcode.y4m")
+    ean13_y4m("4006381333931", video)
     async with async_playwright() as p:
         browser = await p.chromium.launch(
-            executable_path=CHROME, args=["--no-sandbox", "--headless=new"]
+            executable_path=CHROME,
+            args=[
+                "--no-sandbox",
+                "--headless=new",
+                # A fake camera showing a barcode. Chrome on Linux has no
+                # BarcodeDetector, so this exercises the WebAssembly decoder.
+                "--use-fake-ui-for-media-stream",
+                "--use-fake-device-for-media-stream",
+                f"--use-file-for-fake-video-capture={video}",
+            ],
         )
         a_ctx, a = await new_page(browser, "alice")
 
@@ -196,11 +329,11 @@ async def main():
         )
         photo = a.locator(".dialog .photo img")
         await expect(photo).to_be_visible(timeout=10000)
-        await a.wait_for_function("document.querySelector('.dialog .photo img').naturalWidth === 1024")
+        await eventually(lambda: photo.evaluate("i => i.naturalWidth === 1024"))
         await a.get_by_role("button", name="Schließen").click()
         thumb = a.locator(".entry", has_text="Äpfel").locator("img.thumb")
         await expect(thumb).to_be_visible()
-        assert await loaded(thumb)
+        await eventually(lambda: loaded(thumb))
 
         # One tap puts an item into the cart.
         await a.locator(".entry .tap", has_text="Milch").click()
@@ -258,7 +391,7 @@ async def main():
         milk = a.locator(".group", has_text="Kühlregal").locator(".entry", has_text="Vollmilch")
         await expect(milk).to_be_visible()
         await expect(milk.locator("img.thumb")).to_be_visible(timeout=10000)
-        assert await loaded(milk.locator("img.thumb"))
+        await eventually(lambda: loaded(milk.locator("img.thumb")))
 
         # Scanning it again adds the existing item instead of a new one.
         await a.locator(".entry .tap", has_text="Vollmilch").click()
@@ -279,6 +412,84 @@ async def main():
         await expect(b.locator(".entry .name", has_text="Hausmarke Senf")).to_be_visible(
             timeout=5000
         )
+
+        # Image search for an unpackaged item, with attribution.
+        await add(a, "Pastinake")
+        await a.locator(".entry", has_text="Pastinake").locator(".edit").click()
+        await a.get_by_role("button", name="Bild suchen…").click()
+        candidates = a.locator(".candidates button")
+        # Each source shows its state while the search runs: Wikimedia
+        # results are there while Open Food Facts is still searching.
+        states = a.locator(".source-state")
+        # Wikidata, Wikipedia, Open Food Facts, Commons, OpenMoji.
+        await expect(states).to_have_count(5)
+        await expect(candidates).to_have_count(2)
+        await expect(a.locator(".source-state.pending")).to_have_count(1)
+        await expect(a.locator(".source-state.pending")).to_have_attribute(
+            "title", "Open Food Facts: Suche…"
+        )
+        await eventually(lambda: loaded(states.first.locator("img.source-icon")))
+        await shot(a, "6-image-search-running")
+        await expect(a.locator(".source-state.pending")).to_have_count(0, timeout=10000)
+        await expect(states.nth(2)).to_have_attribute("title", "Open Food Facts: 0")
+        # Without an icon, the source's initial is shown.
+        await expect(states.nth(2).locator(".source-icon.letter")).to_have_text("O")
+        await eventually(lambda: loaded(states.nth(4).locator("img.source-icon")))
+        # Wikidata and the Wikipedia article name the same file.
+        await expect(candidates).to_have_count(2)
+        await expect(candidates.first).to_contain_text("Wikidata")
+        await expect(candidates.first).to_contain_text("Gemüsepflanze")
+        for img in await a.locator(".candidates img").all():
+            await eventually(lambda img=img: loaded(img))
+        await shot(a, "6-image-search")
+        await candidates.first.click()
+        await expect(a.locator(".dialog .photo img")).to_be_visible(timeout=10000)
+        await expect(a.locator(".credit")).to_contain_text(
+            "Bild: Wikimedia Commons · Jane Doe · CC BY-SA 4.0"
+        )
+        license_link = a.locator(".credit a", has_text="CC BY-SA 4.0")
+        await expect(license_link).to_have_attribute(
+            "href", "https://creativecommons.org/licenses/by-sa/4.0"
+        )
+        await shot(a, "7-credit")
+        await a.get_by_role("button", name="Schließen").click()
+
+        # All imported images are credited in the settings.
+        await a.get_by_role("button", name="Einstellungen").click()
+        await a.locator(".credits summary").click()
+        row = a.locator(".credit-row", has_text="Pastinake")
+        await expect(row).to_contain_text("Jane Doe")
+        await expect(a.locator(".credit-row", has_text="Vollmilch")).to_contain_text(
+            "Open Food Facts contributors · CC BY-SA 3.0"
+        )
+        await shot(a, "8-credits")
+        await a.get_by_role("button", name="Schließen").click()
+
+        # Bundled graphics need no external source.
+        await a.locator(".entry", has_text="Pastinake").locator(".edit").click()
+        await a.get_by_role("button", name="Bild suchen…").click()
+        await a.get_by_role("searchbox", name="Bild suchen…").fill("Möhren")
+        await a.get_by_role("button", name="Suchen", exact=True).click()
+        moji = a.locator(".candidates button", has_text="OpenMoji")
+        await expect(moji.first).to_contain_text("Karotte")
+        await eventually(lambda: loaded(moji.first.locator("img").first))
+        await shot(a, "8-openmoji")
+        await moji.first.click()
+        await expect(a.locator(".credit")).to_contain_text("CC BY-SA 4.0", timeout=10000)
+        await expect(a.locator(".credit")).to_contain_text("OpenMoji")
+        await a.get_by_role("button", name="Schließen").click()
+
+        # Scanning with the camera.
+        await a.get_by_role("button", name="Barcode scannen").click()
+        await expect(a.get_by_label("Name")).to_have_value("Kaffeebohnen", timeout=15000)
+        await shot(a, "9-camera")
+        await a.get_by_role("button", name="Hinzufügen").click()
+        await expect(a.locator(".entry .name", has_text="Kaffeebohnen")).to_be_visible()
+
+        # The language can be chosen independently of the browser.
+        await a.get_by_role("button", name="Einstellungen").click()
+        await a.get_by_label("Sprache (auch für die Bildsuche)").select_option(label="English")
+        await expect(a.get_by_placeholder("Add item…")).to_be_visible()
 
         await browser.close()
     off.shutdown()

@@ -30,3 +30,6 @@
 # Xcode
 xcuserdata/
 DerivedData/
+
+# direnv
+.direnv/

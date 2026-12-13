@@ -143,6 +143,7 @@ final class AppModel {
             session = Session(server: URL(string: "http://localhost")!, token: "")
             status = .online
             store = core.stores().first?.id
+            list = core.lists().first { $0.name == "Wochenliste" }?.id
             refresh()
         }
     #endif

@@ -72,6 +72,13 @@ jobs:
             sleep 6
             xcrun simctl io "$UDID" screenshot "screenshots/shopping-$lang.png"
           done
+          # Also in the log, for reviewers that cannot download artifacts.
+          for f in screenshots/*.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "::group::${f%.png}.jpg (base64)"
+            base64 -i "${f%.png}.jpg"
+            echo "::endgroup::"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:

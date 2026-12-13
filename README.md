@@ -4,7 +4,8 @@ A self-hosted, shared shopping list. Web and iOS clients, one server, live sync.
 
 ## Status
 
-Early development. Server and web UI work; the iOS app is next.
+Early development. Server and web UI work; the iOS app is next. See the
+[roadmap](docs/roadmap.md).
 
 ## Layout
 
@@ -15,6 +16,7 @@ Early development. Server and web UI work; the iOS app is next.
 | `web/`             | Web UI (Leptos, WebAssembly)                    |
 | `migrations/`      | SQLite schema                                   |
 | `docs/adr/`        | Architecture decision records                   |
+| `docs/roadmap.md`  | What is done and what comes next                |
 
 ## Development
 

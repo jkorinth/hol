@@ -33,11 +33,11 @@ env:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # App Store Connect requires the iOS 26 SDK or later.
+      # App Store Connect requires the iOS 27 SDK from April 2027.
       - run: xcodebuild -version
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2

@@ -16,7 +16,8 @@ Status: accepted
 - `ios/build-core.sh` builds a static `HolCore.xcframework` for devices and
   Apple-silicon simulators and generates the Swift bindings. Generated files
   and the Xcode project (from `ios/project.yml`, XcodeGen) are not in git.
-- Builds run on GitHub's macOS runners: the **ios** workflow tests on a
+- Builds run on GitHub's macOS 26 runners (Xcode 26; App Store Connect
+  rejects older SDKs): the **ios** workflow tests on a
   simulator for changes under `ios/` and `crates/`; the manual
   **testflight** workflow archives with automatic cloud signing through an
   App Store Connect API key and uploads to TestFlight.

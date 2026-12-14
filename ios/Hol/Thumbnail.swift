@@ -29,19 +29,7 @@ struct Thumbnail: View {
 
     private func load() async {
         loaded = nil
-        guard let image, let session = model.session else { return }
-        if let cached = ImageCache.shared.object(forKey: image as NSString) {
-            loaded = cached
-            return
-        }
-        guard let data = try? await Server(session: session).get("/api/v1/images/\(image)"),
-              let ui = UIImage(data: data)
-        else { return }
-        ImageCache.shared.setObject(ui, forKey: image as NSString)
-        loaded = ui
+        guard let image else { return }
+        loaded = await ImageLoader.load("/api/v1/images/\(image)", session: model.session)
     }
-}
-
-enum ImageCache {
-    static let shared = NSCache<NSString, UIImage>()
 }

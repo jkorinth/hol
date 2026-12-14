@@ -51,6 +51,19 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try core.storeOrder(store: store).map(\.id), order.reversed())
     }
 
+    func testCreditDecoding() throws {
+        let json = """
+        [{"image": "0190a1b2-0000-7000-8000-000000000001", "item": "Pastinake",
+          "source": "Wikimedia Commons", "author": "Jane Doe", "license": "CC BY-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-sa/4.0", "url": null,
+          "restrictions": ["trademarked"]}]
+        """
+        let credits = try JSONDecoder().decode([Credit].self, from: Data(json.utf8))
+        XCTAssertEqual(credits.first?.source.author, "Jane Doe")
+        XCTAssertEqual(credits.first?.source.licenseUrl, "https://creativecommons.org/licenses/by-sa/4.0")
+        XCTAssertEqual(credits.first?.item, "Pastinake")
+    }
+
     func testQuantityFormat() {
         XCTAssertTrue(format(Quantity(amount: 1.5, unit: "liter")).hasSuffix(" l"))
     }

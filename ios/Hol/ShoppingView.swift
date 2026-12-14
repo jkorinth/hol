@@ -10,6 +10,7 @@ struct ShoppingView: View {
     @State private var query = ""
     @State private var editing: EntryRef?
     @State private var settings = false
+    @State private var scanning = false
 
     var body: some View {
         NavigationStack {
@@ -84,6 +85,11 @@ struct ShoppingView: View {
             .sheet(isPresented: $settings) {
                 SettingsView()
             }
+            .sheet(isPresented: $scanning) {
+                if let list = model.list {
+                    ScannerView(list: list)
+                }
+            }
             #if DEBUG
             // Screens for the CI screenshots.
             .onAppear {
@@ -93,6 +99,9 @@ struct ShoppingView: View {
                 }
                 if args.contains("-show-settings") {
                     settings = true
+                }
+                if args.contains("-show-scanner") {
+                    scanning = true
                 }
             }
             #endif
@@ -111,6 +120,15 @@ struct ShoppingView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             StatusDot(status: model.status, pending: model.pending)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                scanning = true
+            } label: {
+                Image(systemName: "barcode.viewfinder")
+            }
+            .accessibilityLabel("Scan barcode")
+            .disabled(model.list == nil)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {

@@ -33,6 +33,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        NSCameraUsageDescription: Scans barcodes and takes photos of items.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # Only standard HTTPS, which is exempt from export documentation.
         ITSAppUsesNonExemptEncryption: false

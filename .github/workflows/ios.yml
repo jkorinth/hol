@@ -80,6 +80,7 @@ jobs:
           shot shopping-de -AppleLanguages "(de)"
           shot editor-de -show-editor -AppleLanguages "(de)"
           shot settings-de -show-settings -AppleLanguages "(de)"
+          shot scanner-de -show-scanner -AppleLanguages "(de)"
           # Also in the log, for reviewers that cannot download artifacts.
           for f in screenshots/*.png; do
             sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null

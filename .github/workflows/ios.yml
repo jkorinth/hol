@@ -33,11 +33,11 @@ env:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # App Store Connect requires the iOS 26 SDK or later.
+      # App Store Connect requires the iOS 27 SDK from April 2027.
       - run: xcodebuild -version
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -72,7 +72,9 @@ jobs:
             xcrun simctl launch --terminate-running-process "$UDID" org.example.hol \
               -demo -AppleLanguages "($lang)"
             sleep 6
-            xcrun simctl io "$UDID" screenshot "screenshots/shopping-$lang.png"
+            # Devices with two displays need the primary one named.
+            xcrun simctl io "$UDID" screenshot "screenshots/shopping-$lang.png" ||
+              xcrun simctl io "$UDID" screenshot --display=1 "screenshots/shopping-$lang.png"
           done
           # Also in the log, for reviewers that cannot download artifacts.
           for f in screenshots/*.png; do

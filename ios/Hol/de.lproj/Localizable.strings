@@ -1,0 +1,29 @@
+/* SPDX-FileCopyrightText: The hol authors */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+"Server" = "Server";
+"User name" = "Benutzername";
+"Password" = "Passwort";
+"Sign in" = "Anmelden";
+"Sign out" = "Abmelden";
+"Enter the server address, e.g. https://hol.example.org." = "Gib die Serveradresse ein, z. B. https://hol.example.org.";
+"Please sign in again." = "Bitte melde dich erneut an.";
+"The server is not reachable." = "Der Server ist nicht erreichbar.";
+"Wrong user name or password." = "Benutzername oder Passwort falsch.";
+"The list is empty. Add items with the search field." = "Die Liste ist leer. Füge Artikel über das Suchfeld hinzu.";
+"No lists yet. Create one in the web app." = "Noch keine Listen. Lege eine in der Web-App an.";
+"Other" = "Sonstiges";
+"In the cart" = "Im Wagen";
+"Add item" = "Artikel hinzufügen";
+"Error" = "Fehler";
+"OK" = "OK";
+"List" = "Liste";
+"Store" = "Markt";
+"Any store" = "Beliebiger Markt";
+"Menu" = "Menü";
+"Remove" = "Entfernen";
+"pcs" = "Stk";
+"pack" = "Pck";
+"Online" = "Online";
+"Connecting" = "Verbinde";
+"Offline" = "Offline";

@@ -21,3 +21,4 @@ marked with the record that replaces them.
 | [0009](0009-barcode-lookup.md)        | Server-side barcode lookup, suggestions  |
 | [0010](0010-image-search.md)          | Image search with attribution            |
 | [0011](0011-wikidata-openmoji.md)     | Wikidata images, bundled OpenMoji        |
+| [0012](0012-ios-app.md)               | iOS app on hol-core, built in CI         |

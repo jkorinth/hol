@@ -68,14 +68,18 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           app=$(find build/Build/Products -name Hol.app -path '*iphonesimulator*' | head -1)
           xcrun simctl install "$UDID" "$app"
-          for lang in en de; do
-            xcrun simctl launch --terminate-running-process "$UDID" org.example.hol \
-              -demo -AppleLanguages "($lang)"
+          shot() {
+            name=$1; shift
+            xcrun simctl launch --terminate-running-process "$UDID" org.example.hol -demo "$@"
             sleep 6
             # Devices with two displays need the primary one named.
-            xcrun simctl io "$UDID" screenshot "screenshots/shopping-$lang.png" ||
-              xcrun simctl io "$UDID" screenshot --display=1 "screenshots/shopping-$lang.png"
-          done
+            xcrun simctl io "$UDID" screenshot "screenshots/$name.png" ||
+              xcrun simctl io "$UDID" screenshot --display=1 "screenshots/$name.png"
+          }
+          shot shopping-en -AppleLanguages "(en)"
+          shot shopping-de -AppleLanguages "(de)"
+          shot editor-de -show-editor -AppleLanguages "(de)"
+          shot settings-de -show-settings -AppleLanguages "(de)"
           # Also in the log, for reviewers that cannot download artifacts.
           for f in screenshots/*.png; do
             sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null

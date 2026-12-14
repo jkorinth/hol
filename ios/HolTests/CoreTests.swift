@@ -35,6 +35,22 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try core.create(list: list, name: " "))
     }
 
+    func testEditing() throws {
+        let core = try demoCore()
+        let list = try core.createList(name: "Party")
+        let entry = try core.create(list: list, name: "Chips")
+        let item = try core.entry(entry: entry).item.id
+        try core.setQuantity(entry: entry, quantity: Quantity(amount: 3, unit: "pack"))
+        try core.setDetails(item: item, details: "paprika")
+        let info = try core.entry(entry: entry)
+        XCTAssertEqual(info.quantity?.unit, "pack")
+        XCTAssertEqual(info.item.details, "paprika")
+        let store = try XCTUnwrap(core.stores().first).id
+        let order = try core.storeOrder(store: store).map(\.id)
+        try core.setStoreOrder(store: store, order: order.reversed())
+        XCTAssertEqual(try core.storeOrder(store: store).map(\.id), order.reversed())
+    }
+
     func testQuantityFormat() {
         XCTAssertTrue(format(Quantity(amount: 1.5, unit: "liter")).hasSuffix(" l"))
     }

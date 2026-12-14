@@ -20,10 +20,10 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hol_core::search::search;
+use hol_core::search::{fold, search};
 use hol_core::{
-    EntryId, EntryOp, Envelope, ItemId, ItemOp, ListId, LoggedOp, Op, OpId, Replica, State,
-    StoreId, Timestamp, Unit, list_view,
+    CategoryId, CategoryOp, EntryId, EntryOp, Envelope, ImageId, ItemId, ItemOp, ListId, ListOp,
+    LoggedOp, Op, OpId, Replica, State, StoreId, StoreOp, Timestamp, Unit, list_view,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -114,6 +114,36 @@ pub struct Shopping {
     pub done: Vec<Row>,
 }
 
+/// An item with everything the editor shows.
+#[derive(Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ItemInfo {
+    pub id: String,
+    pub name: String,
+    pub details: String,
+    pub category: Option<String>,
+    pub image: Option<String>,
+    pub barcode: Option<String>,
+}
+
+/// A list entry with its item.
+#[derive(Debug, PartialEq, uniffi::Record)]
+pub struct EntryInfo {
+    pub id: String,
+    pub list: String,
+    pub item: ItemInfo,
+    pub quantity: Option<Quantity>,
+    pub note: String,
+}
+
+/// A category in a store's walking order.
+#[derive(Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Stop {
+    pub id: String,
+    pub name: String,
+    /// Placed by the user; unplaced categories follow alphabetically.
+    pub placed: bool,
+}
+
 #[derive(Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Suggestion {
     pub item: String,
@@ -160,6 +190,29 @@ fn now() -> Timestamp {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
     Timestamp(i64::try_from(ms).unwrap_or(i64::MAX))
+}
+
+fn unit(name: &str) -> Result<Unit, CoreError> {
+    Ok(match name {
+        "piece" => Unit::Piece,
+        "pack" => Unit::Pack,
+        "gram" => Unit::Gram,
+        "kilogram" => Unit::Kilogram,
+        "milliliter" => Unit::Milliliter,
+        "liter" => Unit::Liter,
+        _ => return Err(invalid(format!("unknown unit {name}"))),
+    })
+}
+
+fn item_info(item: &hol_core::Item) -> ItemInfo {
+    ItemInfo {
+        id: item.id.to_string(),
+        name: item.name.clone(),
+        details: item.details.clone(),
+        category: item.category.map(|c| c.to_string()),
+        image: item.image.map(|i| i.to_string()),
+        barcode: item.barcode.clone(),
+    }
 }
 
 fn unit_name(unit: Unit) -> &'static str {
@@ -434,6 +487,269 @@ impl Core {
             id: EntryId(uuid(entry)?),
         })
     }
+
+    /// Removes all checked entries of a list.
+    pub fn clear_done(&self, list: &str) -> Result<(), CoreError> {
+        let list = ListId(uuid(list)?);
+        let done: Vec<EntryId> = {
+            let inner = self.lock();
+            list_view(inner.replica.view(), list, None).done
+        };
+        for id in done {
+            self.apply(EntryOp::Remove { id })?;
+        }
+        Ok(())
+    }
+
+    // Editing entries and items.
+
+    pub fn entry(&self, entry: &str) -> Result<EntryInfo, CoreError> {
+        let id = EntryId(uuid(entry)?);
+        let inner = self.lock();
+        let state = inner.replica.view();
+        let id = state.entry_aliases.get(&id).unwrap_or(&id);
+        let e = state
+            .entries
+            .get(id)
+            .ok_or_else(|| invalid("entry not found"))?;
+        let item = state
+            .items
+            .get(&e.item)
+            .ok_or_else(|| invalid("item not found"))?;
+        Ok(EntryInfo {
+            id: e.id.to_string(),
+            list: e.list.to_string(),
+            item: item_info(item),
+            quantity: e.quantity.map(|q| Quantity {
+                amount: q.amount,
+                unit: unit_name(q.unit).into(),
+            }),
+            note: e.note.clone(),
+        })
+    }
+
+    pub fn item(&self, item: &str) -> Result<ItemInfo, CoreError> {
+        let id = ItemId(uuid(item)?);
+        let inner = self.lock();
+        inner
+            .replica
+            .view()
+            .items
+            .get(&id)
+            .map(item_info)
+            .ok_or_else(|| invalid("item not found"))
+    }
+
+    /// The item with this barcode, if any.
+    pub fn item_by_barcode(&self, barcode: &str) -> Option<String> {
+        hol_core::suggest::item_by_barcode(self.lock().replica.view(), barcode)
+            .map(|i| i.to_string())
+    }
+
+    #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned options
+    pub fn set_quantity(&self, entry: &str, quantity: Option<Quantity>) -> Result<(), CoreError> {
+        let quantity = quantity
+            .map(|q| {
+                Ok::<_, CoreError>(hol_core::Quantity {
+                    amount: q.amount,
+                    unit: unit(&q.unit)?,
+                })
+            })
+            .transpose()?;
+        self.apply(EntryOp::SetQuantity {
+            id: EntryId(uuid(entry)?),
+            quantity,
+        })
+    }
+
+    pub fn set_note(&self, entry: &str, note: &str) -> Result<(), CoreError> {
+        self.apply(EntryOp::SetNote {
+            id: EntryId(uuid(entry)?),
+            note: note.trim().to_owned(),
+        })
+    }
+
+    pub fn set_name(&self, item: &str, name: &str) -> Result<(), CoreError> {
+        self.apply(ItemOp::SetName {
+            id: ItemId(uuid(item)?),
+            name: name.trim().to_owned(),
+        })
+    }
+
+    pub fn set_details(&self, item: &str, details: &str) -> Result<(), CoreError> {
+        self.apply(ItemOp::SetDetails {
+            id: ItemId(uuid(item)?),
+            details: details.trim().to_owned(),
+        })
+    }
+
+    #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned options
+    pub fn set_category(&self, item: &str, category: Option<String>) -> Result<(), CoreError> {
+        self.apply(ItemOp::SetCategory {
+            id: ItemId(uuid(item)?),
+            category: category.as_deref().map(uuid).transpose()?.map(CategoryId),
+        })
+    }
+
+    /// Sets the image, e.g. after `POST /api/v1/images`.
+    #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned options
+    pub fn set_image(&self, item: &str, image: Option<String>) -> Result<(), CoreError> {
+        self.apply(ItemOp::SetImage {
+            id: ItemId(uuid(item)?),
+            image: image.as_deref().map(uuid).transpose()?.map(ImageId),
+        })
+    }
+
+    #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned options
+    pub fn set_barcode(&self, item: &str, barcode: Option<String>) -> Result<(), CoreError> {
+        self.apply(ItemOp::SetBarcode {
+            id: ItemId(uuid(item)?),
+            barcode: barcode
+                .map(|b| b.trim().to_owned())
+                .filter(|b| !b.is_empty()),
+        })
+    }
+
+    /// Deletes an item and its entries on all lists.
+    pub fn delete_item(&self, item: &str) -> Result<(), CoreError> {
+        self.apply(ItemOp::Delete {
+            id: ItemId(uuid(item)?),
+        })
+    }
+
+    // Lists, categories and stores.
+
+    /// Categories, alphabetically.
+    pub fn categories(&self) -> Vec<Named> {
+        let inner = self.lock();
+        sorted(
+            inner
+                .replica
+                .view()
+                .categories
+                .values()
+                .map(|c| Named {
+                    id: c.id.to_string(),
+                    name: c.name.clone(),
+                })
+                .collect(),
+        )
+    }
+
+    /// Creates a list and returns its ID.
+    pub fn create_list(&self, name: &str) -> Result<String, CoreError> {
+        let id = ListId::new();
+        self.apply(ListOp::Create {
+            id,
+            name: name.trim().to_owned(),
+        })?;
+        Ok(id.to_string())
+    }
+
+    pub fn rename_list(&self, list: &str, name: &str) -> Result<(), CoreError> {
+        self.apply(ListOp::Rename {
+            id: ListId(uuid(list)?),
+            name: name.trim().to_owned(),
+        })
+    }
+
+    pub fn delete_list(&self, list: &str) -> Result<(), CoreError> {
+        self.apply(ListOp::Delete {
+            id: ListId(uuid(list)?),
+        })
+    }
+
+    pub fn create_category(&self, name: &str) -> Result<String, CoreError> {
+        let id = CategoryId::new();
+        self.apply(CategoryOp::Create {
+            id,
+            name: name.trim().to_owned(),
+        })?;
+        Ok(id.to_string())
+    }
+
+    pub fn rename_category(&self, category: &str, name: &str) -> Result<(), CoreError> {
+        self.apply(CategoryOp::Rename {
+            id: CategoryId(uuid(category)?),
+            name: name.trim().to_owned(),
+        })
+    }
+
+    pub fn delete_category(&self, category: &str) -> Result<(), CoreError> {
+        self.apply(CategoryOp::Delete {
+            id: CategoryId(uuid(category)?),
+        })
+    }
+
+    pub fn create_store(&self, name: &str) -> Result<String, CoreError> {
+        let id = StoreId::new();
+        self.apply(StoreOp::Create {
+            id,
+            name: name.trim().to_owned(),
+        })?;
+        Ok(id.to_string())
+    }
+
+    pub fn rename_store(&self, store: &str, name: &str) -> Result<(), CoreError> {
+        self.apply(StoreOp::Rename {
+            id: StoreId(uuid(store)?),
+            name: name.trim().to_owned(),
+        })
+    }
+
+    pub fn delete_store(&self, store: &str) -> Result<(), CoreError> {
+        self.apply(StoreOp::Delete {
+            id: StoreId(uuid(store)?),
+        })
+    }
+
+    /// All categories in the store's walking order: placed ones first, the
+    /// rest alphabetically.
+    pub fn store_order(&self, store: &str) -> Result<Vec<Stop>, CoreError> {
+        let id = StoreId(uuid(store)?);
+        let inner = self.lock();
+        let state = inner.replica.view();
+        let store = state
+            .stores
+            .get(&id)
+            .ok_or_else(|| invalid("store not found"))?;
+        let mut stops: Vec<Stop> = store
+            .category_order
+            .iter()
+            .filter_map(|c| state.categories.get(c))
+            .map(|c| Stop {
+                id: c.id.to_string(),
+                name: c.name.clone(),
+                placed: true,
+            })
+            .collect();
+        let mut rest: Vec<&hol_core::Category> = state
+            .categories
+            .values()
+            .filter(|c| !store.category_order.contains(&c.id))
+            .collect();
+        rest.sort_by_cached_key(|c| fold(&c.name));
+        stops.extend(rest.into_iter().map(|c| Stop {
+            id: c.id.to_string(),
+            name: c.name.clone(),
+            placed: false,
+        }));
+        Ok(stops)
+    }
+
+    /// Sets the walking order, e.g. all of [`Core::store_order`] after a
+    /// move.
+    #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned vectors
+    pub fn set_store_order(&self, store: &str, order: Vec<String>) -> Result<(), CoreError> {
+        let order = order
+            .iter()
+            .map(|c| uuid(c).map(CategoryId))
+            .collect::<Result<_, _>>()?;
+        self.apply(StoreOp::SetCategoryOrder {
+            id: StoreId(uuid(store)?),
+            order,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -546,6 +862,90 @@ mod tests {
         let view = core.shopping(&lists[1].id, Some(store)).unwrap();
         assert_eq!(view.open[0].category.as_deref(), Some("Obst & Gemüse"));
         assert_eq!(view.done.len(), 2);
+    }
+
+    #[test]
+    fn editing_and_settings() {
+        let core = Core::new();
+        let list = core.create_list("Weekly").unwrap();
+        let store = core.create_store("Corner").unwrap();
+        let fruit = core.create_category("Fruit").unwrap();
+        let dairy = core.create_category("Dairy").unwrap();
+        let bakery = core.create_category("Bakery").unwrap();
+        let entry = core.create(&list, "Milk").unwrap();
+
+        let info = core.entry(&entry).unwrap();
+        let item = info.item.id.clone();
+        core.set_name(&item, " Whole milk ").unwrap();
+        core.set_details(&item, "3.5 %").unwrap();
+        core.set_category(&item, Some(dairy.clone())).unwrap();
+        core.set_barcode(&item, Some("4006381333931".into()))
+            .unwrap();
+        core.set_quantity(
+            &entry,
+            Some(Quantity {
+                amount: 2.0,
+                unit: "liter".into(),
+            }),
+        )
+        .unwrap();
+        core.set_note(&entry, "organic").unwrap();
+        let info = core.entry(&entry).unwrap();
+        assert_eq!(info.item.name, "Whole milk");
+        assert_eq!(info.item.category.as_deref(), Some(dairy.as_str()));
+        assert_eq!(info.quantity.unwrap().unit, "liter");
+        assert_eq!(info.note, "organic");
+        assert_eq!(core.item_by_barcode("4006381333931"), Some(item.clone()));
+        assert!(
+            core.set_quantity(
+                &entry,
+                Some(Quantity {
+                    amount: 1.0,
+                    unit: "bushel".into()
+                })
+            )
+            .is_err()
+        );
+
+        let names = |stops: Vec<Stop>| {
+            stops
+                .into_iter()
+                .map(|s| (s.name, s.placed))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(core.store_order(&store).unwrap()),
+            [
+                ("Bakery".into(), false),
+                ("Dairy".into(), false),
+                ("Fruit".into(), false)
+            ]
+        );
+        core.set_store_order(&store, vec![fruit.clone(), dairy.clone()])
+            .unwrap();
+        assert_eq!(
+            names(core.store_order(&store).unwrap()),
+            [
+                ("Fruit".into(), true),
+                ("Dairy".into(), true),
+                ("Bakery".into(), false)
+            ]
+        );
+        core.rename_category(&bakery, "Bread").unwrap();
+        core.delete_category(&fruit).unwrap();
+        assert_eq!(core.categories().len(), 2);
+
+        core.toggle(&entry).unwrap();
+        core.clear_done(&list).unwrap();
+        assert!(core.shopping(&list, None).unwrap().done.is_empty());
+        core.rename_list(&list, "Monthly").unwrap();
+        assert_eq!(core.lists()[0].name, "Monthly");
+        core.rename_store(&store, "Market").unwrap();
+        core.delete_store(&store).unwrap();
+        core.delete_item(&item).unwrap();
+        assert!(core.item(&item).is_err());
+        core.delete_list(&list).unwrap();
+        assert!(core.lists().is_empty());
     }
 
     #[test]

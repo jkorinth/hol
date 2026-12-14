@@ -16,6 +16,7 @@ final class AppModel {
     private(set) var session: Session?
     private(set) var lists: [Named] = []
     private(set) var stores: [Named] = []
+    private(set) var categories: [Named] = []
     private(set) var shopping: Shopping?
     var status: Status = .connecting
     var error: String?
@@ -76,6 +77,7 @@ final class AppModel {
     func refresh() {
         lists = core.lists()
         stores = core.stores()
+        categories = core.categories()
         pending = core.pending()
         if list == nil || !lists.contains(where: { $0.id == list }) {
             if let first = lists.first?.id {
@@ -101,12 +103,23 @@ final class AppModel {
         sync?.flush()
     }
 
+    /// Runs a change that returns a value, e.g. a new ID.
+    func create(_ action: () throws -> String) -> String? {
+        var id: String?
+        change { id = try action() }
+        return id
+    }
+
     func toggle(_ row: Row) {
         change { try core.toggle(entry: row.id) }
     }
 
     func remove(_ row: Row) {
-        change { try core.remove(entry: row.id) }
+        remove(entry: row.id)
+    }
+
+    func remove(entry: String) {
+        change { try core.remove(entry: entry) }
     }
 
     func suggestions(_ query: String) -> [Suggestion] {

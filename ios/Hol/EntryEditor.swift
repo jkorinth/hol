@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: The hol authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import PhotosUI
 import SwiftUI
+import UIKit
 
 /// Edits an entry and its item. Changes are applied when closing with
 /// "Done"; only changed fields become ops.
@@ -18,6 +20,12 @@ struct EntryEditor: View {
     @State private var unit: String
     @State private var note: String
     @State private var confirmDelete = false
+    @State private var image: String?
+    @State private var credit: ImageSource?
+    @State private var photo: PhotosPickerItem?
+    @State private var camera = false
+    @State private var searching = false
+    @State private var uploading = false
 
     static let units = ["piece", "pack", "gram", "kilogram", "milliliter", "liter"]
 
@@ -32,6 +40,7 @@ struct EntryEditor: View {
         } ?? "")
         _unit = State(initialValue: entry.quantity?.unit ?? "piece")
         _note = State(initialValue: entry.note)
+        _image = State(initialValue: entry.item.image)
     }
 
     var body: some View {
@@ -49,6 +58,7 @@ struct EntryEditor: View {
                     TextField("Barcode", text: $barcode)
                         .keyboardType(.numberPad)
                 }
+                imageSection
                 Section("On this list") {
                     HStack {
                         TextField("Quantity", text: $amount)
@@ -87,6 +97,28 @@ struct EntryEditor: View {
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .sheet(isPresented: $searching, onDismiss: reloadImage) {
+                ImageSearchView(item: currentItem)
+            }
+            .fullScreenCover(isPresented: $camera) {
+                CameraPicker { taken in
+                    camera = false
+                    if let taken { upload(taken) }
+                }
+                .ignoresSafeArea()
+            }
+            .onChange(of: photo) { _, picked in
+                guard let picked else { return }
+                photo = nil
+                Task {
+                    if let data = try? await picked.loadTransferable(type: Data.self),
+                       let ui = UIImage(data: data)
+                    {
+                        upload(ui)
+                    }
+                }
+            }
+            .task(id: image) { await loadCredit() }
             .confirmationDialog(
                 "Delete \(original.item.name) from all lists?",
                 isPresented: $confirmDelete,
@@ -96,6 +128,80 @@ struct EntryEditor: View {
                     model.change { try model.core.deleteItem(item: original.item.id) }
                     dismiss()
                 }
+            }
+        }
+    }
+
+    private var imageSection: some View {
+        Section {
+            if let image {
+                RemoteImage(path: "/api/v1/images/\(image)")
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .listRowInsets(EdgeInsets())
+                if let credit {
+                    CreditLine(source: credit)
+                }
+            }
+            if uploading {
+                ProgressView()
+            }
+            Button {
+                searching = true
+            } label: {
+                Label("Search image", systemImage: "magnifyingglass")
+            }
+            PhotosPicker(selection: $photo, matching: .images) {
+                Label("Choose photo", systemImage: "photo")
+            }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button {
+                    camera = true
+                } label: {
+                    Label("Take photo", systemImage: "camera")
+                }
+            }
+            if image != nil {
+                Button("Remove image", role: .destructive) {
+                    model.change { try model.core.setImage(item: original.item.id, image: nil) }
+                    image = nil
+                }
+            }
+        } header: {
+            Text("Image")
+        }
+        .disabled(uploading)
+    }
+
+    /// The item as stored now, e.g. for the image search.
+    private var currentItem: ItemInfo {
+        (try? model.core.item(item: original.item.id)) ?? original.item
+    }
+
+    private func reloadImage() {
+        image = currentItem.image
+    }
+
+    private func loadCredit() async {
+        credit = nil
+        guard let image, let session = model.session else { return }
+        credit = try? await Server(session: session).imageSource(image)
+    }
+
+    private func upload(_ photo: UIImage) {
+        guard let session = model.session else { return }
+        uploading = true
+        Task {
+            defer { uploading = false }
+            do {
+                let id = try await Server(session: session).upload(photo)
+                model.change { try model.core.setImage(item: original.item.id, image: id) }
+                image = id
+            } catch let e as APIError {
+                model.error = e.message
+            } catch {
+                model.error = error.localizedDescription
             }
         }
     }

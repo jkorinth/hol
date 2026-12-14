@@ -21,13 +21,16 @@ only tracks what is done and what is next.
   with Open Food Facts lookup, image search (Wikidata, Wikipedia, Open Food
   Facts, Wikimedia Commons, bundled OpenMoji) with license filtering and
   attribution.
+- **iOS app**: SwiftUI on `hol-core` via UniFFI with the web UI's features
+  (shopping, editing, settings, photos, image search, barcode scanning),
+  built and uploaded to TestFlight in CI.
 - **Project**: CI (fmt, clippy, tests, cargo-deny, gitleaks, e2e),
   release-please with binaries, Nix dev shell.
 
 ## Next
 
-1. **iOS app**: SwiftUI client on `hol-core` via UniFFI, VisionKit barcode
-   scanning, offline sync like the web UI.
+1. **iOS app offline start**: keep the replica on the device, so the app
+   opens without the server.
 2. **Lock screen widget**: current list on the iOS lock screen.
 3. **Public deployment**: TLS behind a reverse proxy, DPoP-bound tokens,
    rate limiting, backups, deployment with rollback.

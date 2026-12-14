@@ -21,6 +21,9 @@ Status: accepted
   simulator for changes under `ios/` and `crates/`; the manual
   **testflight** workflow archives with automatic cloud signing through an
   App Store Connect API key and uploads to TestFlight.
+- Barcodes are scanned with VisionKit's `DataScannerViewController` (on
+  device, retail symbologies only); photos are scaled to 2048 px and
+  re-encoded by the server like web uploads.
 - The device token is stored in the keychain, this device only. Plain HTTP
   is allowed only to local addresses (`NSAllowsLocalNetworking`).
 

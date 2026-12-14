@@ -7,12 +7,14 @@ import UIKit
 enum APIError: Error, Equatable {
     /// The server no longer accepts the session.
     case unauthorized
+    case notFound
     case network
     case server(String)
 
     var message: String {
         switch self {
         case .unauthorized: return String(localized: "Please sign in again.")
+        case .notFound: return String(localized: "Not found.")
         case .network: return String(localized: "The server is not reachable.")
         case let .server(m): return m
         }
@@ -79,6 +81,8 @@ struct Server {
             return data
         case 401:
             throw APIError.unauthorized
+        case 404:
+            throw APIError.notFound
         default:
             struct Body: Decodable { let error: String }
             let message = (try? JSONDecoder().decode(Body.self, from: data))?.error

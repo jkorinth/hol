@@ -46,6 +46,7 @@ struct SettingsView: View {
                     }
                 }
                 Section {
+                    NavigationLink("Image credits") { CreditsView() }
                     LabeledContent("Version", value: Bundle.main.version)
                     Link("Source code (AGPL-3.0)", destination: URL(string: "https://github.com/jkorinth/hol")!)
                 }

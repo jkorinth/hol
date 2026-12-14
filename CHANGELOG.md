@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/jkorinth/hol/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* **ios:** add iOS app with login and shopping list ([#15](https://github.com/jkorinth/hol/issues/15)) ([a498179](https://github.com/jkorinth/hol/commit/a498179ad71ec663c8d592ffa96222af9ffe1209))
+* **web:** open the editor after adding an item ([#12](https://github.com/jkorinth/hol/issues/12)) ([9c3a463](https://github.com/jkorinth/hol/commit/9c3a463e2ce93f0b99b678ec1de1afd6e6e87651))
+
 ## [0.2.0](https://github.com/jkorinth/hol/compare/v0.1.0...v0.2.0) (2026-12-13)
 
 

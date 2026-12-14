@@ -4,7 +4,7 @@
 [package]
 name = "hol-ffi"
 description = "Bindings of hol-core for the iOS app (UniFFI)"
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

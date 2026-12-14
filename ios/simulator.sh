@@ -16,7 +16,11 @@ for runtime in reversed(ios):
     phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
     # A plain model first: foldables have two displays, which screenshots
     # cannot choose between.
-    phones.sort(key=lambda d: re.fullmatch(r"iPhone \d+( Pro)?", d["name"]) is None)
+    phones.sort(key=lambda d: (
+        re.search(r"Duo|Fold|Flip", d["name"]) is not None,
+        re.fullmatch(r"iPhone \d+( Pro)?", d["name"]) is None,
+    ))
+    print("simulators:", ", ".join(d["name"] for d in phones), file=sys.stderr)
     if phones:
         print(phones[0]["udid"])
         break

@@ -21,7 +21,7 @@ env:
 
 jobs:
   upload:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       HOL_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
@@ -37,6 +37,8 @@ jobs:
           done
           exit $missing
       - uses: actions/checkout@v7
+      # App Store Connect requires the iOS 26 SDK or later.
+      - run: xcodebuild -version
       - run: rustup toolchain install
       - run: brew install xcodegen
       - run: ios/build-core.sh

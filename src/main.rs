@@ -33,6 +33,12 @@ enum Command {
     /// Check external data sources.
     #[command(subcommand)]
     Sources(SourcesCommand),
+    /// Write a consistent copy of the database while the server runs.
+    /// Back it up together with the image directory.
+    Backup {
+        /// File to create; must not exist.
+        to: std::path::PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -90,6 +96,7 @@ async fn main() -> anyhow::Result<()> {
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve(config).await,
         Command::User(cmd) => user(config, cmd).await,
+        Command::Backup { to } => backup(&config, &to).await,
         Command::Sources(SourcesCommand::Check {
             query,
             barcode,
@@ -98,11 +105,28 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+async fn backup(config: &Config, to: &std::path::Path) -> anyhow::Result<()> {
+    anyhow::ensure!(!to.exists(), "{} exists already", to.display());
+    let pool = db::open(&config.database).await?;
+    let path = to.to_str().context("backup path must be UTF-8")?;
+    // A single transaction: consistent even while the server writes.
+    sqlx::query("VACUUM INTO ?")
+        .bind(path)
+        .execute(&pool)
+        .await
+        .with_context(|| format!("writing {path}"))?;
+    println!("database copied to {path}");
+    Ok(())
+}
+
 async fn serve(config: Config) -> anyhow::Result<()> {
     let log = Log::load(db::open(&config.database).await?, hol::log::SNAPSHOT_EVERY).await?;
     let images = Images::open(&config.image_dir)
         .with_context(|| format!("opening {}", config.image_dir.display()))?;
-    let mut app = App::new(log, images, config.https);
+    let mut app = App::new(log, images, config.https).with_trusted_proxies(&config.trusted_proxies);
+    if !config.trusted_proxies.is_empty() {
+        tracing::info!(proxies = ?config.trusted_proxies, "trusting X-Forwarded-For");
+    }
     let (lookup, wikimedia) = sources(&config)?;
     if let Some(l) = lookup {
         app = app.with_lookup(l);
@@ -122,9 +146,13 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("binding {}", config.bind))?;
     tracing::info!(addr = %config.bind, version = env!("CARGO_PKG_VERSION"), "listening");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    // The peer address is needed for rate limits per client.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
     Ok(())
 }
 

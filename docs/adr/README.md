@@ -22,3 +22,4 @@ marked with the record that replaces them.
 | [0010](0010-image-search.md)          | Image search with attribution            |
 | [0011](0011-wikidata-openmoji.md)     | Wikidata images, bundled OpenMoji        |
 | [0012](0012-ios-app.md)               | iOS app on hol-core, built in CI         |
+| [0013](0013-public-hardening.md)      | Hardening for a public server            |

@@ -31,6 +31,10 @@ pub struct Config {
     /// (usually through a reverse proxy). Enables `Secure` cookies and HSTS.
     /// Set to `false` only for plain HTTP inside a VPN.
     pub https: bool,
+    /// `HOL_TRUSTED_PROXIES`: comma-separated addresses of reverse proxies
+    /// whose `X-Forwarded-For` header names the client, e.g. `127.0.0.1,::1`.
+    /// Without it, rate limits apply to the proxy's address.
+    pub trusted_proxies: Vec<std::net::IpAddr>,
     /// `HOL_WEB_DIR`, default `web/dist`: the built web UI. Not served if
     /// the directory does not exist.
     pub web_dir: PathBuf,
@@ -44,6 +48,16 @@ impl Config {
             .context("HOL_BIND must be an address like 127.0.0.1:8080")?;
         let database = std::env::var_os("HOL_DATABASE")
             .map_or_else(|| PathBuf::from("data/hol.db"), PathBuf::from);
+        let trusted_proxies = std::env::var("HOL_TRUSTED_PROXIES")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                s.parse()
+                    .with_context(|| format!("HOL_TRUSTED_PROXIES: {s:?} is not an IP address"))
+            })
+            .collect::<anyhow::Result<_>>()?;
         let https = match std::env::var("HOL_HTTPS").as_deref() {
             Err(_) | Ok("true" | "1") => true,
             Ok("false" | "0") => false,
@@ -81,6 +95,7 @@ impl Config {
             wikidata,
             contact,
             https,
+            trusted_proxies,
             web_dir,
         })
     }

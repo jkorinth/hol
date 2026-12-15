@@ -11,6 +11,7 @@ pub mod db;
 pub mod fetch;
 pub mod image_search;
 pub mod images;
+pub mod limits;
 pub mod log;
 pub mod lookup;
 pub mod openmoji;

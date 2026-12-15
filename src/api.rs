@@ -4,15 +4,20 @@
 //! HTTP and `WebSocket` API, mounted under `/api/v1`.
 //!
 //! Everything except `/healthz` and `/api/v1/login` needs a device token,
-//! sent as `Authorization: Bearer <token>` or as the `hol_token` cookie.
+//! sent as `Authorization: Bearer <token>` or as the session cookie
+//! (`__Host-hol_token` over HTTPS, `hol_token` otherwise).
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
+use bytes::Bytes;
+use std::net::IpAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use axum::http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, REFERRER_POLICY,
-    SET_COOKIE, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
+    RETRY_AFTER, SET_COOKIE, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
@@ -27,18 +32,29 @@ use tokio::sync::broadcast::error::RecvError;
 use tower::ServiceBuilder;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
 use uuid::Uuid;
 
 use crate::auth::{Auth, AuthError, Device, User};
 use crate::fetch::FetchError;
 use crate::image_search::{ImageSearch, SearchError, Sources};
 use crate::images::{ImageError, Images, MAX_UPLOAD};
+use crate::limits::{self, ClientIp, Connections, Kind, RateLimiter};
 use crate::log::{Log, LoggedOp, SubmitError};
 use crate::lookup::{Lookup, LookupError};
 use crate::wikimedia::Wikimedia;
 
 const MAX_PAGE: i64 = 1000;
+/// Ops per `POST /api/v1/ops`; clients send more in several batches.
+pub const MAX_BATCH: usize = 500;
+/// `WebSocket`s per device, e.g. several tabs.
+const MAX_SOCKETS: usize = 8;
+/// Longest a request may take; image searches wait up to 20 s for a source.
+const REQUEST_TIMEOUT: Duration = Duration::from_mins(1);
+/// The session cookie. Over HTTPS with the `__Host-` prefix, which browsers
+/// accept only from this host, so other subdomains cannot plant one.
 const COOKIE_NAME: &str = "hol_token";
+const COOKIE_NAME_HTTPS: &str = "__Host-hol_token";
 /// 400 days, the maximum browsers accept.
 const COOKIE_MAX_AGE: u64 = 400 * 24 * 60 * 60;
 
@@ -56,6 +72,10 @@ pub struct App {
     pub https: bool,
     /// Directory with the built web UI, served at `/`.
     pub web_dir: Option<PathBuf>,
+    /// Reverse proxies whose `X-Forwarded-For` is believed.
+    pub trusted_proxies: Arc<[IpAddr]>,
+    pub limiter: RateLimiter,
+    sockets: Connections<Uuid>,
 }
 
 impl App {
@@ -71,6 +91,9 @@ impl App {
             image_search: ImageSearch::new(None, None),
             https,
             web_dir: None,
+            trusted_proxies: Arc::from([]),
+            limiter: RateLimiter::default(),
+            sockets: Connections::default(),
         }
     }
 
@@ -87,6 +110,13 @@ impl App {
     pub fn with_wikimedia(mut self, wikimedia: Wikimedia) -> Self {
         self.wikimedia = Some(wikimedia);
         self.image_search = ImageSearch::new(self.lookup.clone(), self.wikimedia.clone());
+        self
+    }
+
+    /// Believes `X-Forwarded-For` from these reverse proxies.
+    #[must_use]
+    pub fn with_trusted_proxies(mut self, proxies: &[IpAddr]) -> Self {
+        self.trusted_proxies = Arc::from(proxies);
         self
     }
 
@@ -115,6 +145,7 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/logout", post(logout))
         .route("/api/v1/devices", get(devices))
         .route("/api/v1/devices/{id}", delete(revoke_device))
+        .route("/api/v1/password", post(change_password))
         .route("/api/v1/state", get(state))
         .route("/api/v1/ops", get(ops_since).post(submit))
         .route("/api/v1/ws", get(ws))
@@ -143,6 +174,11 @@ pub fn router(app: App) -> Router {
             "/api/{*rest}",
             axum::routing::any(|| async { error(StatusCode::NOT_FOUND, "not found") }),
         )
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
+        .route_layer(middleware::from_fn_with_state(app.clone(), limit))
         .with_state(app)
         .layer(SetResponseHeaderLayer::if_not_present(
             CACHE_CONTROL,
@@ -205,7 +241,35 @@ fn internal(e: &dyn std::fmt::Display) -> Response {
     error(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
 }
 
-fn request_token(headers: &HeaderMap) -> Option<String> {
+/// Resolves the client's address and applies the rate limits.
+async fn limit(State(app): State<App>, mut req: Request, next: Next) -> Response {
+    let ip = limits::client_ip(limits::peer(&req), req.headers(), &app.trusted_proxies);
+    req.extensions_mut().insert(ClientIp(ip));
+    let kind = if req.uri().path() == "/api/v1/login" || req.uri().path() == "/api/v1/password" {
+        Kind::Login
+    } else {
+        Kind::Api
+    };
+    if let Err(wait) = app.limiter.check(kind, ip) {
+        tracing::warn!(%ip, ?kind, "rate limited");
+        let mut res = error(StatusCode::TOO_MANY_REQUESTS, "too many requests");
+        if let Ok(v) = HeaderValue::from_str(&wait.as_secs().max(1).to_string()) {
+            res.headers_mut().insert(RETRY_AFTER, v);
+        }
+        return res;
+    }
+    next.run(req).await
+}
+
+fn cookie_name(https: bool) -> &'static str {
+    if https {
+        COOKIE_NAME_HTTPS
+    } else {
+        COOKIE_NAME
+    }
+}
+
+fn request_token(headers: &HeaderMap, https: bool) -> Option<String> {
     if let Some(bearer) = headers
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -219,12 +283,12 @@ fn request_token(headers: &HeaderMap) -> Option<String> {
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|c| c.trim().split_once('='))
-        .find(|(k, _)| *k == COOKIE_NAME)
+        .find(|(k, _)| *k == cookie_name(https))
         .map(|(_, v)| v.to_owned())
 }
 
 async fn require_auth(State(app): State<App>, mut req: Request, next: Next) -> Response {
-    let Some(token) = request_token(req.headers()) else {
+    let Some(token) = request_token(req.headers(), app.https) else {
         return error(StatusCode::UNAUTHORIZED, "unauthorized");
     };
     match app.auth.authenticate(&token).await {
@@ -240,9 +304,10 @@ async fn require_auth(State(app): State<App>, mut req: Request, next: Next) -> R
 }
 
 fn session_cookie(value: &str, max_age: u64, secure: bool) -> HeaderValue {
+    let name = cookie_name(secure);
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+        "{name}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
     ))
     .unwrap_or_else(|_| HeaderValue::from_static(""))
 }
@@ -261,26 +326,75 @@ struct LoginResponse {
     user: User,
 }
 
-async fn login(State(app): State<App>, Json(req): Json<LoginRequest>) -> Response {
+async fn login(
+    State(app): State<App>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    Json(req): Json<LoginRequest>,
+) -> Response {
     match app
         .auth
-        .login(&req.username, &req.password, &req.device)
+        .login_from(&req.username, &req.password, &req.device, ip)
         .await
     {
         Ok((user, token)) => {
+            tracing::info!(user = user.name, %ip, device = req.device, "signed in");
             let cookie = session_cookie(&token, COOKIE_MAX_AGE, app.https);
             let mut res = Json(LoginResponse { token, user }).into_response();
             res.headers_mut().insert(SET_COOKIE, cookie);
             res
         }
-        Err(AuthError::InvalidCredentials) => {
+        Err(e) => {
+            if matches!(e, AuthError::InvalidCredentials | AuthError::RateLimited) {
+                tracing::warn!(user = req.username, %ip, error = %e, "sign-in failed");
+            }
+            auth_error(&e)
+        }
+    }
+}
+
+fn auth_error(e: &AuthError) -> Response {
+    match e {
+        AuthError::InvalidCredentials => {
             error(StatusCode::UNAUTHORIZED, "invalid user name or password")
         }
-        Err(AuthError::RateLimited) => error(
+        AuthError::RateLimited => error(
             StatusCode::TOO_MANY_REQUESTS,
             "too many failed attempts, try again later",
         ),
-        Err(e) => internal(&e),
+        AuthError::Busy => error(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()),
+        AuthError::WeakPassword => error(StatusCode::BAD_REQUEST, &e.to_string()),
+        e => internal(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct PasswordRequest {
+    current: String,
+    new: String,
+}
+
+/// Changes the password; signs out all other devices.
+async fn change_password(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Extension(DeviceId(device)): Extension<DeviceId>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    Json(req): Json<PasswordRequest>,
+) -> Response {
+    match app
+        .auth
+        .change_password(&user, &req.current, &req.new, device, ip)
+        .await
+    {
+        Ok(()) => {
+            tracing::info!(user = user.name, %ip, "password changed");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        // The current password was wrong: not a reason to sign out.
+        Err(AuthError::InvalidCredentials) => {
+            error(StatusCode::FORBIDDEN, "the current password is wrong")
+        }
+        Err(e) => auth_error(&e),
     }
 }
 
@@ -604,6 +718,12 @@ pub enum SubmitResult {
 }
 
 async fn submit(State(app): State<App>, Json(batch): Json<Vec<Value>>) -> Response {
+    if batch.len() > MAX_BATCH {
+        return error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            &format!("at most {MAX_BATCH} ops per request"),
+        );
+    }
     let mut results = Vec::with_capacity(batch.len());
     for json in batch {
         let raw_op_id = json
@@ -645,15 +765,38 @@ async fn submit(State(app): State<App>, Json(batch): Json<Vec<Value>>) -> Respon
 /// Pushes every accepted op as a JSON text message. If a client falls
 /// behind, the socket is closed; it reconnects and catches up via
 /// `GET /api/v1/ops?since=`.
-async fn ws(State(app): State<App>, upgrade: WebSocketUpgrade) -> Response {
+async fn ws(
+    State(app): State<App>,
+    Extension(DeviceId(device)): Extension<DeviceId>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let Some(slot) = app.sockets.acquire(device, MAX_SOCKETS) else {
+        return error(StatusCode::TOO_MANY_REQUESTS, "too many connections");
+    };
     // Subscribe before the handshake completes so no op is missed.
     let rx = app.log.subscribe();
-    upgrade.on_upgrade(move |socket| feed(socket, rx))
+    // Clients send nothing but pings and closes.
+    upgrade
+        .max_message_size(4096)
+        .on_upgrade(move |socket| async move {
+            feed(socket, rx).await;
+            drop(slot);
+        })
 }
 
+/// Pings idle connections, so dead ones are noticed and closed.
+const PING_EVERY: Duration = Duration::from_secs(30);
+
 async fn feed(mut socket: WebSocket, mut rx: broadcast::Receiver<LoggedOp>) {
+    let mut ping = tokio::time::interval(PING_EVERY);
+    ping.tick().await;
     loop {
         tokio::select! {
+            _ = ping.tick() => {
+                if socket.send(Message::Ping(Bytes::new())).await.is_err() {
+                    break;
+                }
+            }
             msg = rx.recv() => match msg {
                 Ok(op) => {
                     let Ok(text) = serde_json::to_string(&op) else { break };

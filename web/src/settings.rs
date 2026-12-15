@@ -8,6 +8,7 @@ use hol_core::search::fold;
 use hol_core::{CategoryId, CategoryOp, ListId, ListOp, Op, StoreId, StoreOp};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use wasm_bindgen::JsValue;
 
 use crate::i18n::texts;
 use crate::{api, use_sync, util};
@@ -102,6 +103,7 @@ pub fn Settings(open: RwSignal<bool>, #[prop(into)] on_logout: Callback<()>) -> 
                         .collect_view()
                 }}
                 <Language />
+                <Account />
                 <ImageCredits />
                 <div class="actions">
                     <button on:click=logout>{t.log_out}</button>
@@ -290,6 +292,140 @@ fn ImageCredits() -> impl IntoView {
                             .into_any()
                     })
             }}
+        </details>
+    }
+}
+
+fn error_text(e: api::ApiError) -> String {
+    match e {
+        api::ApiError::Server(m) => m,
+        api::ApiError::Network => texts().offline.into(),
+        api::ApiError::Unauthorized | api::ApiError::NotFound => "?".into(),
+    }
+}
+
+/// Signed-in devices and the password.
+#[component]
+fn Account() -> impl IntoView {
+    let t = texts();
+    let devices = RwSignal::new(None::<Vec<api::Device>>);
+    let message = RwSignal::new(None::<String>);
+    let current = RwSignal::new(String::new());
+    let new = RwSignal::new(String::new());
+    let repeat = RwSignal::new(String::new());
+    let reload = move || {
+        spawn_local(async move {
+            devices.set(Some(api::devices().await.unwrap_or_default()));
+        });
+    };
+    let load = move |_| {
+        if devices.get_untracked().is_none() {
+            reload();
+        }
+    };
+    let revoke = move |id: String| {
+        spawn_local(async move {
+            if let Err(e) = api::revoke_device(&id).await {
+                message.set(Some(error_text(e)));
+            }
+            reload();
+        });
+    };
+    let change = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if new.get_untracked() != repeat.get_untracked() {
+            message.set(Some(t.passwords_differ.into()));
+            return;
+        }
+        spawn_local(async move {
+            match api::change_password(&current.get_untracked(), &new.get_untracked()).await {
+                Ok(()) => {
+                    current.set(String::new());
+                    new.set(String::new());
+                    repeat.set(String::new());
+                    message.set(Some(t.password_changed.into()));
+                    reload();
+                }
+                Err(e) => message.set(Some(error_text(e))),
+            }
+        });
+    };
+    view! {
+        <details class="account" on:toggle=load>
+            <summary>{t.account}</summary>
+            <h3>{t.devices}</h3>
+            <ul class="devices">
+                {move || {
+                    devices
+                        .get()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|d| {
+                            let id = d.id.clone();
+                            // Milliseconds since 1970 fit an f64 exactly.
+                            #[allow(clippy::cast_precision_loss)]
+                            let ms = d.last_used_at as f64;
+                            let used = js_sys::Date::new(&ms.into())
+                                .to_locale_date_string(t.lang, &JsValue::UNDEFINED);
+                            view! {
+                                <li>
+                                    <span>
+                                        {d.name}
+                                        <small>
+                                            {if d.current {
+                                                format!(" ({})", t.this_device)
+                                            } else {
+                                                format!(" · {} {}", t.last_used, String::from(used))
+                                            }}
+                                        </small>
+                                    </span>
+                                    {(!d.current)
+                                        .then(|| {
+                                            view! {
+                                                <button on:click=move |_| revoke(id.clone())>
+                                                    {t.sign_out_device}
+                                                </button>
+                                            }
+                                        })}
+                                </li>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </ul>
+            <h3>{t.change_password}</h3>
+            <form class="password" on:submit=change>
+                <input
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder=t.current_password
+                    aria-label=t.current_password
+                    required
+                    prop:value=current
+                    on:input=move |ev| current.set(event_target_value(&ev))
+                />
+                <input
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder=t.new_password
+                    aria-label=t.new_password
+                    required
+                    minlength="10"
+                    prop:value=new
+                    on:input=move |ev| new.set(event_target_value(&ev))
+                />
+                <input
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder=t.repeat_password
+                    aria-label=t.repeat_password
+                    required
+                    prop:value=repeat
+                    on:input=move |ev| repeat.set(event_target_value(&ev))
+                />
+                <button type="submit">{t.change_password}</button>
+            </form>
+            {move || message.get().map(|m| view! { <p class="muted">{m}</p> })}
         </details>
     }
 }

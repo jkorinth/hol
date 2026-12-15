@@ -32,13 +32,16 @@ only tracks what is done and what is next.
 1. **iOS app offline start**: keep the replica on the device, so the app
    opens without the server.
 2. **Lock screen widget**: current list on the iOS lock screen.
-3. **Public deployment**: TLS behind a reverse proxy, DPoP-bound tokens,
-   rate limiting, backups, deployment with rollback.
+3. **Public deployment**: NixOS module with TLS reverse proxy, backups and
+   rollback (rate limits, lockout and backups in hol: ADR 0013).
 
 ## Later
 
 - **Security documentation**: `SECURITY.md` with threat model, SBOM and
   build attestations for releases.
+- **Stronger sign-in**: passkeys (WebAuthn); DPoP-bound tokens.
+- **Per-list sharing**: today every user sees all lists.
+- **iOS account settings**: devices and password change, as in the web UI.
 - **Op authorship**: record which user made each change.
 - **Image cleanup**: remove images no item refers to.
 - **Image search**: restrict Commons to food categories.

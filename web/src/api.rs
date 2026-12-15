@@ -200,6 +200,46 @@ pub struct CreditEntry {
     pub source: Source,
 }
 
+/// A signed-in device of the current user.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Device {
+    pub id: String,
+    /// Name the device gave when signing in.
+    #[serde(rename = "device")]
+    pub name: String,
+    pub last_used_at: i64,
+    /// The device making the request.
+    pub current: bool,
+}
+
+pub async fn devices() -> Result<Vec<Device>, ApiError> {
+    json(check(Request::get("/api/v1/devices").send().await).await?).await
+}
+
+pub async fn revoke_device(id: &str) -> Result<(), ApiError> {
+    check(
+        Request::delete(&format!("/api/v1/devices/{}", encode(id)))
+            .send()
+            .await,
+    )
+    .await
+    .map(|_| ())
+}
+
+#[derive(Serialize)]
+struct PasswordChange<'a> {
+    current: &'a str,
+    new: &'a str,
+}
+
+/// Changes the password; the server signs out all other devices.
+pub async fn change_password(current: &str, new: &str) -> Result<(), ApiError> {
+    let req = Request::post("/api/v1/password")
+        .json(&PasswordChange { current, new })
+        .map_err(|_| ApiError::Network)?;
+    check(req.send().await).await.map(|_| ())
+}
+
 /// Attribution for all imported images in use.
 pub async fn image_credits() -> Result<Vec<CreditEntry>, ApiError> {
     json(check(Request::get("/api/v1/image-credits").send().await).await?).await

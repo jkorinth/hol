@@ -7,6 +7,7 @@
 //! Logging in exchanges a password for a long-lived, revocable device token.
 
 use std::collections::HashMap;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -28,9 +29,20 @@ pub const MAX_PASSWORD: usize = 1024;
 /// Tokens unused for this long expire.
 pub const TOKEN_IDLE: Duration = Duration::from_hours(90 * 24);
 
-/// Failed logins per user name before it is locked for [`LOCKOUT`].
+/// Failed logins per user name and address before that address is locked
+/// out of the name for [`LOCKOUT`]. Keyed by both, so nobody can lock a user
+/// out by guessing wrong on purpose.
 const MAX_FAILURES: u32 = 5;
+/// Failed logins per user name from all addresses together, against
+/// guessing from many addresses.
+const MAX_FAILURES_ALL: u32 = 50;
 const LOCKOUT: Duration = Duration::from_mins(15);
+
+/// Password checks at once. Each takes a CPU core for a while on purpose,
+/// so a flood of logins must not take all of them.
+static VERIFYING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+/// How long a login waits for a free check before giving up.
+const VERIFY_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct User {
@@ -53,6 +65,8 @@ pub enum AuthError {
     InvalidCredentials,
     #[error("too many failed attempts, try again later")]
     RateLimited,
+    #[error("the server is busy, try again later")]
+    Busy,
     #[error("user {0} not found")]
     UnknownUser(String),
     #[error("user {0} already exists")]
@@ -71,6 +85,9 @@ pub enum AuthError {
 
 #[derive(Default)]
 struct Failures {
+    /// By user name and address.
+    by_client: HashMap<(String, IpAddr), (u32, Instant)>,
+    /// By user name only.
     by_name: HashMap<String, (u32, Instant)>,
 }
 
@@ -235,8 +252,32 @@ impl Auth {
         password: &str,
         device: &str,
     ) -> Result<(User, String), AuthError> {
+        self.login_from(name, password, device, IpAddr::V4(Ipv4Addr::LOCALHOST))
+            .await
+    }
+
+    /// Like [`Auth::login`], for a client at `client`.
+    pub async fn login_from(
+        &self,
+        name: &str,
+        password: &str,
+        device: &str,
+        client: IpAddr,
+    ) -> Result<(User, String), AuthError> {
+        let user = self.check_password(name, password, client).await?;
+        let token = self.issue_token(&user, device).await?;
+        Ok((user, token))
+    }
+
+    /// Checks a user's password, with lockout after failures.
+    async fn check_password(
+        &self,
+        name: &str,
+        password: &str,
+        client: IpAddr,
+    ) -> Result<User, AuthError> {
         let key = name.to_lowercase();
-        if self.is_locked(&key) {
+        if self.is_locked(&key, client) {
             return Err(AuthError::RateLimited);
         }
         let row = sqlx::query("SELECT id, name, password_hash FROM users WHERE name = ?")
@@ -257,13 +298,22 @@ impl Auth {
             ),
             None => (None, dummy_hash().await),
         };
-        let ok = verify_password(password.to_owned(), hash).await;
+        let ok = {
+            let _permit = tokio::time::timeout(VERIFY_WAIT, VERIFYING.acquire())
+                .await
+                .map_err(|_| AuthError::Busy)?
+                .map_err(|_| AuthError::Internal)?;
+            verify_password(password.to_owned(), hash).await
+        };
         let Some(user) = user.filter(|_| ok) else {
-            self.record_failure(key);
+            self.record_failure(key, client);
             return Err(AuthError::InvalidCredentials);
         };
-        self.clear_failures(&key);
+        self.clear_failures(&key, client);
+        Ok(user)
+    }
 
+    async fn issue_token(&self, user: &User, device: &str) -> Result<String, AuthError> {
         sqlx::query("DELETE FROM tokens WHERE last_used_at < ?")
             .bind(idle_cutoff())
             .execute(&self.pool)
@@ -287,7 +337,35 @@ impl Auth {
         .bind(now)
         .execute(&self.pool)
         .await?;
-        Ok((user, token))
+        Ok(token)
+    }
+
+    /// Changes a signed-in user's password after checking the current one,
+    /// and signs out all of their other devices.
+    pub async fn change_password(
+        &self,
+        user: &User,
+        current: &str,
+        new: &str,
+        keep: Uuid,
+        client: IpAddr,
+    ) -> Result<(), AuthError> {
+        validate_password(new)?;
+        self.check_password(&user.name, current, client).await?;
+        let hash = hash_password(new.to_owned()).await?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+            .bind(hash)
+            .bind(user.id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM tokens WHERE user_id = ? AND id != ?")
+            .bind(user.id.to_string())
+            .bind(keep.to_string())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Resolves a token to its user and device ID. Expired tokens are
@@ -376,32 +454,42 @@ impl Auth {
         Ok(())
     }
 
-    fn is_locked(&self, key: &str) -> bool {
+    fn is_locked(&self, key: &str, client: IpAddr) -> bool {
         let f = self
             .failures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        f.by_name
-            .get(key)
-            .is_some_and(|(n, since)| *n >= MAX_FAILURES && since.elapsed() < LOCKOUT)
+        let locked = |n: u32, max: u32, since: &Instant| n >= max && since.elapsed() < LOCKOUT;
+        f.by_client
+            .get(&(key.to_owned(), client))
+            .is_some_and(|(n, since)| locked(*n, MAX_FAILURES, since))
+            || f.by_name
+                .get(key)
+                .is_some_and(|(n, since)| locked(*n, MAX_FAILURES_ALL, since))
     }
 
-    fn record_failure(&self, key: String) {
+    fn record_failure(&self, key: String, client: IpAddr) {
         let mut f = self
             .failures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        f.by_client
+            .retain(|_, (_, since)| since.elapsed() < LOCKOUT);
         f.by_name.retain(|_, (_, since)| since.elapsed() < LOCKOUT);
-        let entry = f.by_name.entry(key).or_insert((0, Instant::now()));
-        entry.0 += 1;
+        f.by_client
+            .entry((key.clone(), client))
+            .or_insert((0, Instant::now()))
+            .0 += 1;
+        f.by_name.entry(key).or_insert((0, Instant::now())).0 += 1;
     }
 
-    fn clear_failures(&self, key: &str) {
+    /// After a successful login, only this address is trusted again.
+    fn clear_failures(&self, key: &str, client: IpAddr) {
         let mut f = self
             .failures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        f.by_name.remove(key);
+        f.by_client.remove(&(key.to_owned(), client));
     }
 }
 
@@ -491,6 +579,40 @@ mod tests {
             auth.login("alice", "correct horse", "x").await,
             Err(AuthError::RateLimited)
         ));
+        // Another address is not locked out by these failures.
+        let other: IpAddr = "203.0.113.9".parse().unwrap();
+        auth.login_from("alice", "correct horse", "x", other)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn change_password_keeps_this_device() {
+        let auth = auth().await;
+        auth.add_user("alice", "correct horse").await.unwrap();
+        let (user, here) = auth.login("alice", "correct horse", "phone").await.unwrap();
+        let (_, there) = auth
+            .login("alice", "correct horse", "laptop")
+            .await
+            .unwrap();
+        let (_, device) = auth.authenticate(&here).await.unwrap().unwrap();
+        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        assert!(matches!(
+            auth.change_password(&user, "wrong password", "battery staple", device, ip)
+                .await,
+            Err(AuthError::InvalidCredentials)
+        ));
+        assert!(matches!(
+            auth.change_password(&user, "correct horse", "short", device, ip)
+                .await,
+            Err(AuthError::WeakPassword)
+        ));
+        auth.change_password(&user, "correct horse", "battery staple", device, ip)
+            .await
+            .unwrap();
+        assert!(auth.authenticate(&here).await.unwrap().is_some());
+        assert!(auth.authenticate(&there).await.unwrap().is_none());
+        auth.login("alice", "battery staple", "x").await.unwrap();
     }
 
     #[tokio::test]

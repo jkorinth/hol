@@ -1112,3 +1112,130 @@ async fn image_search_thumbs_import_and_attribution() {
     let (status, _) = app.call(get("/api/v1/image-search?q=%20")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+fn from(ip: &str, mut req: Request<Body>) -> Request<Body> {
+    let addr: std::net::SocketAddr = format!("{ip}:40000").parse().unwrap();
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(addr));
+    req
+}
+
+#[tokio::test]
+async fn login_is_rate_limited_per_client() {
+    let log = Log::in_memory().await.unwrap();
+    let app =
+        App::new(log, temp_images(), false).with_trusted_proxies(&["127.0.0.1".parse().unwrap()]);
+    let router = api::router(app);
+    // Different names, so the lockout per name does not kick in first.
+    let wrong = |i: usize| serde_json::json!({"username": format!("user{i}"), "password": "wrong password", "device": "x"});
+    for i in 0..10 {
+        let (status, _) = send(
+            &router,
+            from("203.0.113.1", post_json("/api/v1/login", &wrong(i))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let res = router
+        .clone()
+        .oneshot(from("203.0.113.1", post_json("/api/v1/login", &wrong(99))))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(res.headers().contains_key("retry-after"));
+
+    // Another client is not affected, also behind the trusted proxy.
+    let mut req = from("127.0.0.1", post_json("/api/v1/login", &wrong(99)));
+    req.headers_mut().insert(
+        "x-forwarded-for",
+        "203.0.113.1, 198.51.100.2".parse().unwrap(),
+    );
+    let (status, _) = send(&router, req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A client cannot pretend to be another one without the proxy.
+    let mut req = from("203.0.113.1", post_json("/api/v1/login", &wrong(99)));
+    req.headers_mut()
+        .insert("x-forwarded-for", "198.51.100.3".parse().unwrap());
+    let (status, _) = send(&router, req).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn change_password_over_the_api() {
+    let app = test_app().await;
+    let (status, _) = app
+        .call(post_json(
+            "/api/v1/password",
+            &serde_json::json!({"current": "wrong password", "new": "a new long password"}),
+        ))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = app
+        .call(post_json(
+            "/api/v1/password",
+            &serde_json::json!({"current": PASSWORD, "new": "short"}),
+        ))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, _) = app
+        .call(post_json(
+            "/api/v1/password",
+            &serde_json::json!({"current": PASSWORD, "new": "a new long password"}),
+        ))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // This device stays signed in.
+    let (status, _) = app.call(get("/api/v1/me")).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn large_batches_are_refused() {
+    let app = test_app().await;
+    let ops: Vec<Envelope> = (0..=api::MAX_BATCH)
+        .map(|i| {
+            env(ListOp::Create {
+                id: ListId::new(),
+                name: format!("List {i}"),
+            })
+        })
+        .collect();
+    let (status, _) = app.call(post_ops(&ops)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn https_uses_host_only_cookie() {
+    let log = Log::in_memory().await.unwrap();
+    let app = App::new(log, temp_images(), true);
+    app.auth.add_user(USER, PASSWORD).await.unwrap();
+    let router = api::router(app);
+    let creds = serde_json::json!({"username": USER, "password": PASSWORD, "device": "x"});
+    let res = router
+        .clone()
+        .oneshot(post_json("/api/v1/login", &creds))
+        .await
+        .unwrap();
+    let cookie = res.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(cookie.starts_with("__Host-hol_token=hol_"), "{cookie}");
+    assert!(cookie.contains("; Secure"));
+    let token = cookie
+        .split(';')
+        .next()
+        .unwrap()
+        .split_once('=')
+        .unwrap()
+        .1
+        .to_owned();
+    // Only the prefixed cookie counts.
+    let mut req = get("/api/v1/me");
+    req.headers_mut()
+        .insert("cookie", format!("hol_token={token}").parse().unwrap());
+    assert_eq!(send(&router, req).await.0, StatusCode::UNAUTHORIZED);
+    let mut req = get("/api/v1/me");
+    req.headers_mut().insert(
+        "cookie",
+        format!("__Host-hol_token={token}").parse().unwrap(),
+    );
+    assert_eq!(send(&router, req).await.0, StatusCode::OK);
+}

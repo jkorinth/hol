@@ -231,9 +231,11 @@ async def new_page(browser, user):
 
     def on_response(res):
         # Expected: the session check before login, unknown barcodes, a
-        # source without an icon.
-        expected = (res.status == 401 and res.url.endswith("/api/v1/me")) or (
-            res.status == 404 and ("/api/v1/lookup/" in res.url or res.url.endswith("/icon"))
+        # source without an icon, a wrong current password.
+        expected = (
+            (res.status == 401 and res.url.endswith("/api/v1/me"))
+            or (res.status == 404 and ("/api/v1/lookup/" in res.url or res.url.endswith("/icon")))
+            or (res.status == 403 and res.url.endswith("/api/v1/password"))
         )
         if res.status >= 400 and not expected:
             problems.append(f"{user}: HTTP {res.status} for {res.url}")
@@ -466,6 +468,15 @@ async def main():
             "Open Food Facts contributors · CC BY-SA 3.0"
         )
         await shot(a, "8-credits")
+
+        # Signed-in devices; a wrong current password is refused.
+        await a.locator(".account summary").click()
+        await expect(a.locator(".devices li")).to_contain_text("dieses Gerät")
+        await a.get_by_label("Aktuelles Passwort").fill("wrong password")
+        await a.get_by_label("Neues Passwort", exact=True).fill("another long password")
+        await a.get_by_label("Neues Passwort wiederholen").fill("another long password")
+        await a.locator(".password button").click()
+        await expect(a.locator(".account")).to_contain_text("current password is wrong")
         await a.get_by_role("button", name="Schließen").click()
 
         # Bundled graphics need no external source.

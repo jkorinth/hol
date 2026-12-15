@@ -27,15 +27,16 @@ Admin):
 
 In the GitHub repository settings (Secrets and variables → Actions):
 
-| Kind     | Name                          | Value                          |
-| -------- | ----------------------------- | ------------------------------ |
-| Secret   | `APP_STORE_CONNECT_KEY_ID`    | Key ID                         |
-| Secret   | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID                      |
-| Secret   | `APP_STORE_CONNECT_KEY`       | Contents of the `.p8` file     |
-| Variable | `IOS_BUNDLE_ID`               | Bundle ID from step 2          |
-| Variable | `APPLE_TEAM_ID`               | Team ID (Membership details)   |
+| Kind   | Name                          | Value                        |
+| ------ | ----------------------------- | ---------------------------- |
+| Secret | `APP_STORE_CONNECT_KEY_ID`    | Key ID                       |
+| Secret | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID                    |
+| Secret | `APP_STORE_CONNECT_KEY`       | Contents of the `.p8` file   |
+| Secret | `IOS_BUNDLE_ID`               | Bundle ID from step 2        |
+| Secret | `APPLE_TEAM_ID`               | Team ID (Membership details) |
 
-Bundle and team ID are variables so no account details end up in the
+Bundle and team ID are not confidential, but as secrets they stay out of
+the repository and out of the workflow logs, which are public with the
 repository.
 
 ## Getting a build onto the phone

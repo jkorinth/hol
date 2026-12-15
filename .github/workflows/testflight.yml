@@ -24,8 +24,10 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     env:
-      HOL_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
-      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      # Secrets rather than variables, so the logs (public with the
+      # repository) do not show them.
+      HOL_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
     steps:

@@ -38,6 +38,16 @@ pub enum ImageError {
     Io(#[from] std::io::Error),
 }
 
+/// Decoding may take up to [`MAX_ALLOC`]; one at a time keeps that within
+/// the server's memory.
+static DECODING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn decoding() -> std::sync::MutexGuard<'static, ()> {
+    DECODING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Size of search result thumbnails.
 pub const THUMB_DIM: u32 = 256;
 
@@ -49,6 +59,7 @@ pub fn process(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
 
 /// Like [`process`], fitting the result into `max_dim` × `max_dim`.
 pub fn process_to(bytes: &[u8], max_dim: u32) -> Result<Vec<u8>, ImageError> {
+    let _decoding = decoding();
     let img = decode(
         bytes,
         &[ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP],
@@ -70,6 +81,7 @@ pub fn icon(bytes: &[u8]) -> Result<Vec<u8>, ImageError> {
     if bytes.len() > 256 * 1024 {
         return Err(ImageError::TooLarge);
     }
+    let _decoding = decoding();
     let img = decode(
         bytes,
         &[
@@ -162,6 +174,24 @@ pub struct Source {
     pub restrictions: Vec<String>,
 }
 
+impl Source {
+    /// Drops links that are not http(s): they come from upstream metadata
+    /// anyone can edit, and clients turn them into links.
+    fn web_links(mut self) -> Self {
+        let web = |u: &Option<String>| {
+            u.as_deref()
+                .is_some_and(|u| u.starts_with("https://") || u.starts_with("http://"))
+        };
+        if !web(&self.url) {
+            self.url = None;
+        }
+        if !web(&self.license_url) {
+            self.license_url = None;
+        }
+        self
+    }
+}
+
 async fn write_atomic(path: &Path, data: Vec<u8>) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     tokio::fs::write(&tmp, data).await?;
@@ -214,7 +244,9 @@ impl Images {
     /// Attribution of an imported image.
     pub async fn source(&self, id: ImageId) -> Result<Option<Source>, ImageError> {
         match tokio::fs::read(self.path(id).with_extension("json")).await {
-            Ok(b) => Ok(serde_json::from_slice(&b).ok()),
+            Ok(b) => Ok(serde_json::from_slice::<Source>(&b)
+                .ok()
+                .map(Source::web_links)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
         }
@@ -299,6 +331,21 @@ mod tests {
         let mut broken = png(10, 10);
         broken.truncate(40);
         assert!(matches!(process(&broken), Err(ImageError::Invalid)));
+    }
+
+    #[test]
+    fn only_web_links_are_kept() {
+        let s = Source {
+            source: "Wikimedia Commons".into(),
+            author: None,
+            license: None,
+            license_url: Some("javascript:alert(1)".into()),
+            url: Some("https://commons.wikimedia.org/wiki/File:X.jpg".into()),
+            restrictions: Vec::new(),
+        }
+        .web_links();
+        assert_eq!(s.license_url, None);
+        assert!(s.url.is_some());
     }
 
     #[test]

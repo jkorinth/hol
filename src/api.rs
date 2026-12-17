@@ -345,7 +345,8 @@ async fn login(
         }
         Err(e) => {
             if matches!(e, AuthError::InvalidCredentials | AuthError::RateLimited) {
-                tracing::warn!(user = req.username, %ip, error = %e, "sign-in failed");
+                let user: String = req.username.chars().take(64).collect();
+                tracing::warn!(user, %ip, error = %e, "sign-in failed");
             }
             auth_error(&e)
         }

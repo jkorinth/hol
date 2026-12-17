@@ -276,6 +276,10 @@ impl Auth {
         password: &str,
         client: IpAddr,
     ) -> Result<User, AuthError> {
+        // Never valid; refused before it can grow the failure maps.
+        if validate_name(name).is_err() || password.chars().count() > MAX_PASSWORD {
+            return Err(AuthError::InvalidCredentials);
+        }
         let key = name.to_lowercase();
         if self.is_locked(&key, client) {
             return Err(AuthError::RateLimited);
@@ -584,6 +588,22 @@ mod tests {
         auth.login_from("alice", "correct horse", "x", other)
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn oversized_input_is_not_recorded() {
+        let auth = auth().await;
+        let long = "x".repeat(MAX_PASSWORD + 1);
+        assert!(matches!(
+            auth.login(&long, "wrong password", "x").await,
+            Err(AuthError::InvalidCredentials)
+        ));
+        assert!(matches!(
+            auth.login("alice", &long, "x").await,
+            Err(AuthError::InvalidCredentials)
+        ));
+        let f = auth.failures.lock().unwrap();
+        assert!(f.by_client.is_empty() && f.by_name.is_empty());
     }
 
     #[tokio::test]

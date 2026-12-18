@@ -84,11 +84,16 @@ pub fn decode_op(v: u32, mut json: Value) -> Result<Op, SchemaError> {
     for migrate in &OP_MIGRATIONS[(v as usize - 1)..] {
         json = migrate(json);
     }
+    let tags = [json["entity"].clone(), json["type"].clone()];
     serde_json::from_value(json).map_err(|e| {
-        // serde reports an unknown `entity` or `type` tag like this. At this
-        // build's major that can only come from a newer minor.
+        // An unknown `entity` or `type` is a newer minor. Unknown values of
+        // other enums need a major bump, so they stay invalid.
         let msg = e.to_string();
-        if msg.starts_with("unknown variant") {
+        let unknown_tag = tags
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|t| msg.starts_with(&format!("unknown variant `{t}`")));
+        if unknown_tag {
             SchemaError::UnknownOp(msg)
         } else {
             SchemaError::Invalid(e)
@@ -154,11 +159,19 @@ mod tests {
             Envelope::decode(future),
             Err(SchemaError::UnsupportedVersion(_))
         ));
-        let invalid = json!({"op_id": crate::OpId::new(), "entity": "list", "type": "create"});
-        assert!(matches!(
-            Envelope::decode(invalid),
-            Err(SchemaError::Invalid(_))
-        ));
+        let unknown_unit = json!({
+            "op_id": crate::OpId::new(), "entity": "entry", "type": "set_quantity",
+            "id": crate::EntryId::new(), "quantity": {"amount": 12.0, "unit": "dozen"},
+        });
+        for invalid in [
+            json!({"op_id": crate::OpId::new(), "entity": "list", "type": "create"}),
+            unknown_unit,
+        ] {
+            assert!(matches!(
+                Envelope::decode(invalid),
+                Err(SchemaError::Invalid(_))
+            ));
+        }
     }
 
     #[test]

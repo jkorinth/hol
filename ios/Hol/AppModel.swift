@@ -29,12 +29,17 @@ final class AppModel {
     var store: String? {
         didSet { UserDefaults.standard.set(store, forKey: "hol.store"); refresh() }
     }
+    /// Hide items whose preferred store is another one.
+    var onlyStore = false {
+        didSet { UserDefaults.standard.set(onlyStore, forKey: "hol.onlyStore"); refresh() }
+    }
 
     @ObservationIgnored private var sync: Sync?
 
     init() {
         list = UserDefaults.standard.string(forKey: "hol.list")
         store = UserDefaults.standard.string(forKey: "hol.store")
+        onlyStore = UserDefaults.standard.bool(forKey: "hol.onlyStore")
         #if DEBUG
             if CommandLine.arguments.contains("-demo") {
                 loadDemo()
@@ -89,7 +94,7 @@ final class AppModel {
             store = nil
             return
         }
-        shopping = list.flatMap { try? core.shopping(list: $0, store: store) }
+        shopping = list.flatMap { try? core.shopping(list: $0, store: store, onlyStore: onlyStore) }
     }
 
     /// Runs a change, shows it at once and sends it.

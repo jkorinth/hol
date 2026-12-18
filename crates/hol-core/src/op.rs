@@ -67,6 +67,11 @@ pub enum ItemOp {
         id: ItemId,
         barcode: Option<String>,
     },
+    /// Since protocol 1.1.
+    SetStore {
+        id: ItemId,
+        store: Option<StoreId>,
+    },
     /// Deletes the item and removes it from all lists.
     Delete {
         id: ItemId,

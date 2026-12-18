@@ -73,6 +73,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.danger { color: var(--danger); }
 button.link { border: 0; background: none; color: var(--accent); padding: 0 0.5rem; font-size: 0.9rem; }
 button.icon { border: 0; background: none; padding: 0.4rem 0.7rem; font-size: 1.2rem; line-height: 1; }
+button.icon[aria-pressed="false"] { color: var(--muted); }
+button.icon[aria-pressed="true"] { color: var(--accent); }
 
 label { display: block; margin: 0.6rem 0; color: var(--muted); font-size: 0.9rem; }
 label > input, label > select, label > textarea { margin-top: 0.25rem; color: var(--text); font-size: 1rem; }

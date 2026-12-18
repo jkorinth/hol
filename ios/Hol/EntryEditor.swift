@@ -15,6 +15,7 @@ struct EntryEditor: View {
     @State private var name: String
     @State private var details: String
     @State private var category: String?
+    @State private var store: String?
     @State private var barcode: String
     @State private var amount: String
     @State private var unit: String
@@ -34,6 +35,7 @@ struct EntryEditor: View {
         _name = State(initialValue: entry.item.name)
         _details = State(initialValue: entry.item.details)
         _category = State(initialValue: entry.item.category)
+        _store = State(initialValue: entry.item.store)
         _barcode = State(initialValue: entry.item.barcode ?? "")
         _amount = State(initialValue: entry.quantity.map {
             $0.amount.formatted(.number.precision(.fractionLength(0 ... 3)).grouping(.never))
@@ -53,6 +55,12 @@ struct EntryEditor: View {
                         Text("None").tag(String?.none)
                         ForEach(model.categories, id: \.id) { c in
                             Text(c.name).tag(Optional(c.id))
+                        }
+                    }
+                    Picker("Usual store", selection: $store) {
+                        Text("Any store").tag(String?.none)
+                        ForEach(model.stores, id: \.id) { s in
+                            Text(s.name).tag(Optional(s.id))
                         }
                     }
                     TextField("Barcode", text: $barcode)
@@ -227,6 +235,9 @@ struct EntryEditor: View {
             }
             if category != item.category {
                 try core.setCategory(item: id, category: category)
+            }
+            if store != item.store {
+                try core.setPreferredStore(item: id, store: store)
             }
             let code = barcode.trimmingCharacters(in: .whitespaces)
             if code != (item.barcode ?? "") {

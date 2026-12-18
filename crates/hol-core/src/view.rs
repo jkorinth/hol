@@ -16,14 +16,23 @@ pub struct ListView {
     pub open: Vec<(Option<CategoryId>, Vec<EntryId>)>,
     /// Checked entries, most recently checked first.
     pub done: Vec<EntryId>,
+    /// Open entries left out because their item prefers another store.
+    pub hidden: usize,
 }
 
 /// Builds the shopping view of `list`, ordered for `store`.
 ///
 /// Categories the store does not order follow the ordered ones, sorted by
-/// name. Entries within a category are sorted by item name.
+/// name. Entries within a category are sorted by item name. With
+/// `only_store`, open entries whose item prefers another store are left out;
+/// items without a preferred store show at every store.
 #[must_use]
-pub fn list_view(state: &State, list: ListId, store: Option<StoreId>) -> ListView {
+pub fn list_view(
+    state: &State,
+    list: ListId,
+    store: Option<StoreId>,
+    only_store: bool,
+) -> ListView {
     let order: &[CategoryId] = store
         .and_then(|s| state.stores.get(&s))
         .map_or(&[], |s| s.category_order.as_slice());
@@ -56,9 +65,13 @@ pub fn list_view(state: &State, list: ListId, store: Option<StoreId>) -> ListVie
             done.push((at, e.id));
             continue;
         }
-        let cat = state
-            .items
-            .get(&e.item)
+        let item = state.items.get(&e.item);
+        let preferred = item.and_then(|i| i.store);
+        if only_store && store.is_some() && preferred.is_some() && preferred != store {
+            view.hidden += 1;
+            continue;
+        }
+        let cat = item
             .and_then(|i| i.category)
             .filter(|c| state.categories.contains_key(c));
         match view.open.iter_mut().find(|(c, _)| *c == cat) {
@@ -162,7 +175,7 @@ mod tests {
             order: vec![f.frozen, f.fruit],
         });
 
-        let v = list_view(&f.state, f.list, Some(store));
+        let v = list_view(&f.state, f.list, Some(store), false);
         assert_eq!(
             v.open,
             vec![
@@ -174,12 +187,40 @@ mod tests {
         );
 
         // Without a store, categories are sorted by name.
-        let v = list_view(&f.state, f.list, None);
+        let v = list_view(&f.state, f.list, None, false);
         let cats: Vec<_> = v.open.iter().map(|(c, _)| *c).collect();
         assert_eq!(
             cats,
             vec![Some(f.cans), Some(f.frozen), Some(f.fruit), None]
         );
+    }
+
+    #[test]
+    fn only_store_hides_items_for_other_stores() {
+        let mut f = Fixture::new();
+        let (here, there) = (StoreId::new(), StoreId::new());
+        for id in [here, there] {
+            f.op(StoreOp::Create {
+                id,
+                name: "Store".into(),
+            });
+        }
+        let mut add_for = |name: &str, store: Option<StoreId>| {
+            let e = f.add(name, None);
+            let item = f.state.entries[&e].item;
+            f.op(ItemOp::SetStore { id: item, store });
+            e
+        };
+        let mine = add_for("Mine", Some(here));
+        let anywhere = add_for("Anywhere", None);
+        add_for("Theirs", Some(there));
+
+        let v = list_view(&f.state, f.list, Some(here), true);
+        assert_eq!(v.open, vec![(None, vec![anywhere, mine])]);
+        assert_eq!(v.hidden, 1);
+        // Without a store or without the filter, nothing is hidden.
+        assert_eq!(list_view(&f.state, f.list, None, true).hidden, 0);
+        assert_eq!(list_view(&f.state, f.list, Some(here), false).hidden, 0);
     }
 
     #[test]
@@ -189,7 +230,7 @@ mod tests {
         let b = f.add("B", None);
         f.op(EntryOp::Check { id: a });
         f.op(EntryOp::Check { id: b });
-        let v = list_view(&f.state, f.list, None);
+        let v = list_view(&f.state, f.list, None, false);
         assert_eq!(v.done, vec![b, a]);
         assert!(v.open.is_empty());
     }

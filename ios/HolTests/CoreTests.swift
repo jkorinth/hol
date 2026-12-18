@@ -16,13 +16,13 @@ final class CoreTests: XCTestCase {
     func testShopping() throws {
         let core = try demoCore()
         let list = try XCTUnwrap(core.lists().first { $0.name == "Wochenliste" })
-        let view = try core.shopping(list: list.id, store: core.stores().first?.id)
+        let view = try core.shopping(list: list.id, store: core.stores().first?.id, onlyStore: false)
         XCTAssertEqual(view.open.first?.category, "Obst & Gemüse")
         XCTAssertEqual(view.done.count, 2)
 
         let row = try XCTUnwrap(view.open.first?.rows.first)
         try core.toggle(entry: row.id)
-        XCTAssertEqual(try core.shopping(list: list.id, store: nil).done.first?.id, row.id)
+        XCTAssertEqual(try core.shopping(list: list.id, store: nil, onlyStore: false).done.first?.id, row.id)
         XCTAssertNotNil(core.nextBatch())
         XCTAssertEqual(core.pending(), 1)
     }

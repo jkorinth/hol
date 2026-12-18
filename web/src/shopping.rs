@@ -16,6 +16,7 @@ use crate::{api, editor, scanner, settings, use_sync, util};
 
 const LIST_KEY: &str = "hol.list";
 const STORE_KEY: &str = "hol.store";
+const ONLY_STORE_KEY: &str = "hol.only_store";
 
 #[component]
 pub fn Main(#[prop(into)] on_logout: Callback<()>) -> impl IntoView {
@@ -37,6 +38,7 @@ pub fn Main(#[prop(into)] on_logout: Callback<()>) -> impl IntoView {
             .and_then(|s| util::parse_id(&s))
             .map(StoreId),
     );
+    let only_store = RwSignal::new(util::load(ONLY_STORE_KEY).is_some());
     // Fall back to the first list when the selected one does not exist.
     Effect::new(move || {
         let lists = sync.replica.with(|r| sorted_lists(r.view()));
@@ -58,15 +60,16 @@ pub fn Main(#[prop(into)] on_logout: Callback<()>) -> impl IntoView {
     });
     Effect::new(move || util::store(LIST_KEY, list.get().map(|l| l.to_string()).as_deref()));
     Effect::new(move || util::store(STORE_KEY, store.get().map(|s| s.to_string()).as_deref()));
+    Effect::new(move || util::store(ONLY_STORE_KEY, only_store.get().then_some("1")));
 
     let editing = RwSignal::new(None::<EntryId>);
     let show_settings = RwSignal::new(false);
 
     view! {
-        <Header list store show_settings />
+        <Header list store only_store show_settings />
         <StatusLine />
         {move || match list.get() {
-            Some(id) => view! { <Shopping list=id store editing /> }.into_any(),
+            Some(id) => view! { <Shopping list=id store only_store editing /> }.into_any(),
             None => view! { <FirstList list /> }.into_any(),
         }}
         {move || editing.get().map(|id| view! { <editor::EntryEditor id editing /> })}
@@ -100,6 +103,7 @@ fn sorted_stores(state: &State) -> Vec<(StoreId, String)> {
 fn Header(
     list: RwSignal<Option<ListId>>,
     store: RwSignal<Option<StoreId>>,
+    only_store: RwSignal<bool>,
     show_settings: RwSignal<bool>,
 ) -> impl IntoView {
     let t = texts();
@@ -154,6 +158,17 @@ fn Header(
                         .collect_view()
                 }}
             </select>
+            <Show when=move || store.get().is_some()>
+                <button
+                    class="icon"
+                    title=t.only_store
+                    aria-label=t.only_store
+                    aria-pressed=move || only_store.get().to_string()
+                    on:click=move |_| only_store.update(|o| *o = !*o)
+                >
+                    "⛉"
+                </button>
+            </Show>
             <button
                 class="icon"
                 title=t.settings
@@ -253,6 +268,7 @@ fn row(state: &State, id: EntryId) -> Option<Row> {
 fn Shopping(
     list: ListId,
     store: RwSignal<Option<StoreId>>,
+    only_store: RwSignal<bool>,
     editing: RwSignal<Option<EntryId>>,
 ) -> impl IntoView {
     let t = texts();
@@ -260,7 +276,7 @@ fn Shopping(
     let view_data = Memo::new(move |_| {
         sync.replica.with(|r| {
             let state = r.view();
-            let v = list_view(state, list, store.get());
+            let v = list_view(state, list, store.get(), only_store.get());
             let open: Vec<(String, Vec<Row>)> = v
                 .open
                 .iter()
@@ -275,7 +291,7 @@ fn Shopping(
                 })
                 .collect();
             let done: Vec<Row> = v.done.iter().filter_map(|e| row(state, *e)).collect();
-            (open, done)
+            (open, done, v.hidden)
         })
     });
 
@@ -289,8 +305,8 @@ fn Shopping(
         <AddBar list editing />
         <main class="shopping">
             {move || {
-                let (open, _) = view_data.get();
-                if open.is_empty() {
+                let (open, _, hidden) = view_data.get();
+                if open.is_empty() && hidden == 0 {
                     return view! { <p class="center muted">{t.empty_list}</p> }.into_any();
                 }
                 open.into_iter()
@@ -319,7 +335,20 @@ fn Shopping(
                     .collect_view()
                     .into_any()
             }}
-            <Show when=move || !view_data.with(|(_, done)| done.is_empty())>
+            {move || {
+                let hidden = view_data.with(|v| v.2);
+                (hidden > 0)
+                    .then(|| {
+                        view! {
+                            <p class="center">
+                                <button class="link" on:click=move |_| only_store.set(false)>
+                                    {format!("{hidden} {}", t.other_stores)}
+                                </button>
+                            </p>
+                        }
+                    })
+            }}
+            <Show when=move || !view_data.with(|(_, done, _)| done.is_empty())>
                 <section class="group done">
                     <h2>
                         {t.done}

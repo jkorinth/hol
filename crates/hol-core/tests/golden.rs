@@ -45,6 +45,7 @@ fn v1() {
     assert_eq!(peas.name, "Garden peas");
     assert_eq!(peas.details, "450 g bag");
     assert_eq!(peas.barcode.as_deref(), Some("4000000000000"));
+    assert_eq!(peas.store, Some(StoreId(id(6))));
 
     // Re-adding apples reopened the existing entry instead of creating a new
     // one; that entry was removed afterwards.

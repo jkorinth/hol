@@ -87,7 +87,10 @@ impl Op {
             }
             Op::Category(CategoryOp::Delete { .. })
             | Op::Item(
-                ItemOp::SetCategory { .. } | ItemOp::SetImage { .. } | ItemOp::Delete { .. },
+                ItemOp::SetCategory { .. }
+                | ItemOp::SetImage { .. }
+                | ItemOp::SetStore { .. }
+                | ItemOp::Delete { .. },
             )
             | Op::List(ListOp::Delete { .. })
             | Op::Entry(EntryOp::Check { .. } | EntryOp::Uncheck { .. } | EntryOp::Remove { .. })

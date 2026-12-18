@@ -145,6 +145,8 @@ pub struct Shopping {
     pub open: Vec<Aisle>,
     /// Checked entries, most recent first.
     pub done: Vec<Row>,
+    /// Open entries left out because their item prefers another store.
+    pub hidden: u32,
 }
 
 /// An item with everything the editor shows.
@@ -156,6 +158,8 @@ pub struct ItemInfo {
     pub category: Option<String>,
     pub image: Option<String>,
     pub barcode: Option<String>,
+    /// The preferred store.
+    pub store: Option<String>,
 }
 
 /// A list entry with its item.
@@ -247,6 +251,7 @@ fn item_info(item: &hol_core::Item) -> ItemInfo {
         category: item.category.map(|c| c.to_string()),
         image: item.image.map(|i| i.to_string()),
         barcode: item.barcode.clone(),
+        store: item.store.map(|s| s.to_string()),
     }
 }
 
@@ -435,14 +440,20 @@ impl Core {
         )
     }
 
-    /// `list` ordered for walking through `store`.
+    /// `list` ordered for walking through `store`. With `only_store`, items
+    /// preferring another store are left out.
     #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned options
-    pub fn shopping(&self, list: &str, store: Option<String>) -> Result<Shopping, CoreError> {
+    pub fn shopping(
+        &self,
+        list: &str,
+        store: Option<String>,
+        only_store: bool,
+    ) -> Result<Shopping, CoreError> {
         let list = ListId(uuid(list)?);
         let store = store.as_deref().map(uuid).transpose()?.map(StoreId);
         let inner = self.lock();
         let state = inner.replica.view();
-        let view = list_view(state, list, store);
+        let view = list_view(state, list, store, only_store);
         Ok(Shopping {
             open: view
                 .open
@@ -459,6 +470,7 @@ impl Core {
                 .into_iter()
                 .filter_map(|e| row(state, e))
                 .collect(),
+            hidden: u32::try_from(view.hidden).unwrap_or(u32::MAX),
         })
     }
 
@@ -542,7 +554,7 @@ impl Core {
         let list = ListId(uuid(list)?);
         let done: Vec<EntryId> = {
             let inner = self.lock();
-            list_view(inner.replica.view(), list, None).done
+            list_view(inner.replica.view(), list, None, false).done
         };
         for id in done {
             self.apply(EntryOp::Remove { id })?;
@@ -637,6 +649,15 @@ impl Core {
         self.apply(ItemOp::SetCategory {
             id: ItemId(uuid(item)?),
             category: category.as_deref().map(uuid).transpose()?.map(CategoryId),
+        })
+    }
+
+    /// Sets the preferred store.
+    #[allow(clippy::needless_pass_by_value)] // UniFFI passes owned options
+    pub fn set_preferred_store(&self, item: &str, store: Option<String>) -> Result<(), CoreError> {
+        self.apply(ItemOp::SetStore {
+            id: ItemId(uuid(item)?),
+            store: store.as_deref().map(uuid).transpose()?.map(StoreId),
         })
     }
 
@@ -898,11 +919,13 @@ mod tests {
         assert_eq!(core.seq(), 6);
 
         core.toggle(&milk).unwrap();
-        let view = core.shopping(&list, Some(store.to_string())).unwrap();
+        let view = core
+            .shopping(&list, Some(store.to_string()), false)
+            .unwrap();
         assert_eq!(view.open[0].rows[0].name, "Bread");
         assert_eq!(view.done[0].name, "Milk");
         core.toggle(&milk).unwrap();
-        assert!(core.shopping(&list, None).unwrap().done.is_empty());
+        assert!(core.shopping(&list, None, false).unwrap().done.is_empty());
 
         let hits = core.suggest(&list, "mil").unwrap();
         assert_eq!(hits[0].name, "Milk");
@@ -926,7 +949,7 @@ mod tests {
         let lists = core.lists();
         assert_eq!(lists.len(), 2);
         let store = core.stores()[0].id.clone();
-        let view = core.shopping(&lists[1].id, Some(store)).unwrap();
+        let view = core.shopping(&lists[1].id, Some(store), false).unwrap();
         assert_eq!(view.open[0].category.as_deref(), Some("Obst & Gemüse"));
         assert_eq!(view.done.len(), 2);
     }
@@ -962,6 +985,13 @@ mod tests {
         assert_eq!(info.item.category.as_deref(), Some(dairy.as_str()));
         assert_eq!(info.quantity.unwrap().unit, "liter");
         assert_eq!(info.note, "organic");
+        let market = core.create_store("Market").unwrap();
+        core.set_preferred_store(&item, Some(market.clone()))
+            .unwrap();
+        assert_eq!(core.item(&item).unwrap().store, Some(market));
+        let corner = core.shopping(&list, Some(store.clone()), true).unwrap();
+        assert!(corner.open.is_empty());
+        assert_eq!(corner.hidden, 1);
         assert_eq!(core.item_by_barcode("4006381333931"), Some(item.clone()));
         assert!(
             core.set_quantity(
@@ -1004,7 +1034,7 @@ mod tests {
 
         core.toggle(&entry).unwrap();
         core.clear_done(&list).unwrap();
-        assert!(core.shopping(&list, None).unwrap().done.is_empty());
+        assert!(core.shopping(&list, None, false).unwrap().done.is_empty());
         core.rename_list(&list, "Monthly").unwrap();
         assert_eq!(core.lists()[0].name, "Monthly");
         core.rename_store(&store, "Market").unwrap();

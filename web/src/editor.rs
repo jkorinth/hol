@@ -5,7 +5,7 @@
 //! typing does not produce an op per keystroke.
 
 use hol_core::search::fold;
-use hol_core::{CategoryId, EntryId, EntryOp, ItemOp, Quantity, Unit};
+use hol_core::{CategoryId, EntryId, EntryOp, ItemOp, Quantity, StoreId, Unit};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use web_sys::HtmlInputElement;
@@ -18,6 +18,7 @@ struct Data {
     item: hol_core::Item,
     entry: hol_core::Entry,
     categories: Vec<(CategoryId, String)>,
+    stores: Vec<(StoreId, String)>,
 }
 
 fn parse_unit(s: &str) -> Unit {
@@ -43,10 +44,17 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
                 .map(|c| (c.id, c.name.clone()))
                 .collect();
             categories.sort_by_key(|(_, n)| fold(n));
+            let mut stores: Vec<_> = state
+                .stores
+                .values()
+                .map(|s| (s.id, s.name.clone()))
+                .collect();
+            stores.sort_by_key(|(_, n)| fold(n));
             Some(Data {
                 item,
                 entry,
                 categories,
+                stores,
             })
         })
     });
@@ -105,6 +113,7 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
         let item_id = d.item.id;
         let entry_id = d.entry.id;
         let current_cat = d.item.category;
+        let current_store = d.item.store;
         let image = d.item.image;
         let on_file = move |ev: leptos::ev::Event| {
             let input: HtmlInputElement = event_target(&ev);
@@ -187,6 +196,31 @@ pub fn EntryEditor(id: EntryId, editing: RwSignal<Option<EntryId>>) -> impl Into
                                 .map(|(id, name)| {
                                     view! {
                                         <option value=id.to_string() selected=current_cat == Some(*id)>
+                                            {name.clone()}
+                                        </option>
+                                    }
+                                })
+                                .collect_view()}
+                        </select>
+                    </label>
+                    <label>
+                        {t.preferred_store}
+                        <select on:change=move |ev| {
+                            let store = util::parse_id(&event_target_value(&ev)).map(StoreId);
+                            sync.apply(ItemOp::SetStore {
+                                id: item_id,
+                                store,
+                            });
+                        }>
+                            <option value="" selected=current_store.is_none()>
+                                {t.no_store}
+                            </option>
+                            {d
+                                .stores
+                                .iter()
+                                .map(|(id, name)| {
+                                    view! {
+                                        <option value=id.to_string() selected=current_store == Some(*id)>
                                             {name.clone()}
                                         </option>
                                     }

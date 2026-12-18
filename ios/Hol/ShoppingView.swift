@@ -16,7 +16,7 @@ struct ShoppingView: View {
         NavigationStack {
             List {
                 if let s = model.shopping {
-                    if s.open.isEmpty && s.done.isEmpty {
+                    if s.open.isEmpty && s.done.isEmpty && s.hidden == 0 {
                         Text("The list is empty. Add items with the search field.")
                             .foregroundStyle(.secondary)
                     }
@@ -25,6 +25,11 @@ struct ShoppingView: View {
                             ForEach(aisle.rows, id: \.id) { row in
                                 EntryRow(row: row, done: false) { editing = EntryRef(id: row.id) }
                             }
+                        }
+                    }
+                    if s.hidden > 0 {
+                        Button("\(Int(s.hidden)) more for other stores. Show all") {
+                            model.onlyStore = false
                         }
                     }
                     if !s.done.isEmpty {
@@ -144,6 +149,8 @@ struct ShoppingView: View {
                         Text(s.name).tag(Optional(s.id))
                     }
                 }
+                Toggle("Only items for this store", isOn: $model.onlyStore)
+                    .disabled(model.store == nil)
                 Divider()
                 Button {
                     settings = true

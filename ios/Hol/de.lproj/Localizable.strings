@@ -82,3 +82,6 @@
 "Please update the hol app." = "Bitte aktualisiere die hol-App.";
 "The server runs an older hol. Syncing is paused." = "Der Server hat eine ältere hol-Version. Die Synchronisierung ist pausiert.";
 "Some changes need a newer hol app." = "Manche Änderungen brauchen eine neuere hol-App.";
+"Only items for this store" = "Nur Artikel für diesen Markt";
+"%lld more for other stores. Show all" = "%lld weitere für andere Märkte. Alle zeigen";
+"Usual store" = "Üblicher Markt";

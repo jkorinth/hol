@@ -83,6 +83,9 @@ pub struct Texts {
     pub update_reload: &'static str,
     pub server_outdated: &'static str,
     pub newer_changes: &'static str,
+    pub only_store: &'static str,
+    pub other_stores: &'static str,
+    pub preferred_store: &'static str,
     pub units: [(&'static str, hol_core::Unit); 6],
 }
 
@@ -168,6 +171,9 @@ pub const EN: Texts = Texts {
     update_reload: "hol was updated. Reload the page to continue.",
     server_outdated: "The server runs an older hol. Syncing is paused.",
     newer_changes: "Some changes need a newer hol. Reload the page to see them.",
+    only_store: "Only items for this store",
+    other_stores: "more for other stores. Show all",
+    preferred_store: "Usual store",
     units: [
         ("pcs", Unit::Piece),
         ("pack", Unit::Pack),
@@ -258,6 +264,9 @@ pub const DE: Texts = Texts {
     update_reload: "hol wurde aktualisiert. Lade die Seite neu, um weiterzumachen.",
     server_outdated: "Der Server hat eine ältere hol-Version. Die Synchronisierung ist pausiert.",
     newer_changes: "Manche Änderungen brauchen ein neueres hol. Lade die Seite neu, um sie zu sehen.",
+    only_store: "Nur Artikel für diesen Markt",
+    other_stores: "weitere für andere Märkte. Alle zeigen",
+    preferred_store: "Üblicher Markt",
     units: [
         ("Stk", Unit::Piece),
         ("Pck", Unit::Pack),

@@ -20,7 +20,7 @@ use crate::op::{Envelope, Op};
 pub const OP_VERSION: u32 = 1;
 
 /// Minor version of the sync protocol, whose major is [`OP_VERSION`].
-pub const PROTOCOL_MINOR: u32 = 0;
+pub const PROTOCOL_MINOR: u32 = 1;
 
 /// Response header with the server's protocol version, `major.minor`.
 pub const PROTOCOL_HEADER: &str = "hol-protocol";

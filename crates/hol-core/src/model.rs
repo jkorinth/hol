@@ -27,6 +27,9 @@ pub struct Item {
     pub category: Option<CategoryId>,
     pub image: Option<ImageId>,
     pub barcode: Option<String>,
+    /// Where the item is usually bought. Added in protocol 1.1.
+    #[serde(default)]
+    pub store: Option<StoreId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

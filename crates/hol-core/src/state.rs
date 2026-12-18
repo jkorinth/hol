@@ -150,6 +150,7 @@ impl State {
                         category: *category,
                         image: None,
                         barcode: None,
+                        store: None,
                     },
                 );
             }
@@ -169,6 +170,12 @@ impl State {
             }
             ItemOp::SetBarcode { id, barcode } => {
                 get_mut(&mut self.items, "item", id)?.barcode = barcode.clone();
+            }
+            ItemOp::SetStore { id, store } => {
+                if let Some(s) = store {
+                    ensure_exists(&self.stores, "store", s)?;
+                }
+                get_mut(&mut self.items, "item", id)?.store = *store;
             }
             ItemOp::Delete { id } => {
                 ensure_exists(&self.items, "item", id)?;
@@ -300,6 +307,11 @@ impl State {
             StoreOp::Delete { id } => {
                 ensure_exists(&self.stores, "store", id)?;
                 self.stores.remove(id);
+                for item in self.items.values_mut() {
+                    if item.store == Some(*id) {
+                        item.store = None;
+                    }
+                }
             }
         }
         Ok(())
@@ -445,6 +457,23 @@ mod tests {
         }
         assert_eq!(s.items[&item].category, None);
         assert!(s.stores[&store].category_order.is_empty());
+
+        let gone = StoreId::new();
+        let set_gone = ItemOp::SetStore {
+            id: item,
+            store: Some(gone),
+        };
+        assert!(s.apply(&set_gone.into(), Timestamp(3)).is_err());
+        for op in [
+            Op::from(ItemOp::SetStore {
+                id: item,
+                store: Some(store),
+            }),
+            StoreOp::Delete { id: store }.into(),
+        ] {
+            s.apply(&op, Timestamp(3)).unwrap();
+        }
+        assert_eq!(s.items[&item].store, None);
 
         s.apply(&ItemOp::Delete { id: item }.into(), Timestamp(4))
             .unwrap();

@@ -22,7 +22,10 @@ pub use id::{CategoryId, EntryId, ImageId, ItemId, ListId, OpId, StoreId};
 pub use model::{Category, Entry, Item, List, Quantity, Store, Timestamp, Unit};
 pub use op::{CategoryOp, EntryOp, Envelope, ItemOp, ListOp, LoggedOp, Op, StoreOp};
 pub use replica::{LocalError, Received, Replica};
-pub use schema::{OP_VERSION, STATE_VERSION, SchemaError};
+pub use schema::{
+    Compat, OP_VERSION, PROTOCOL_HEADER, PROTOCOL_MINOR, STATE_VERSION, SchemaError, compat,
+    protocol,
+};
 pub use state::{ApplyError, State};
 pub use validate::ValidationError;
 pub use view::{ListView, list_view};

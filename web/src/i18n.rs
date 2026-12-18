@@ -80,6 +80,9 @@ pub struct Texts {
     pub passwords_differ: &'static str,
     pub password_changed: &'static str,
     pub connecting: &'static str,
+    pub update_reload: &'static str,
+    pub server_outdated: &'static str,
+    pub newer_changes: &'static str,
     pub units: [(&'static str, hol_core::Unit); 6],
 }
 
@@ -162,6 +165,9 @@ pub const EN: Texts = Texts {
     passwords_differ: "The new passwords differ.",
     password_changed: "Password changed. Other devices were signed out.",
     connecting: "Connecting…",
+    update_reload: "hol was updated. Reload the page to continue.",
+    server_outdated: "The server runs an older hol. Syncing is paused.",
+    newer_changes: "Some changes need a newer hol. Reload the page to see them.",
     units: [
         ("pcs", Unit::Piece),
         ("pack", Unit::Pack),
@@ -249,6 +255,9 @@ pub const DE: Texts = Texts {
     passwords_differ: "Die neuen Passwörter unterscheiden sich.",
     password_changed: "Passwort geändert. Andere Geräte wurden abgemeldet.",
     connecting: "Verbinde…",
+    update_reload: "hol wurde aktualisiert. Lade die Seite neu, um weiterzumachen.",
+    server_outdated: "Der Server hat eine ältere hol-Version. Die Synchronisierung ist pausiert.",
+    newer_changes: "Manche Änderungen brauchen ein neueres hol. Lade die Seite neu, um sie zu sehen.",
     units: [
         ("Stk", Unit::Piece),
         ("Pck", Unit::Pack),

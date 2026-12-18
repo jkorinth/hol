@@ -15,6 +15,7 @@ final class Sync {
     private var flushing = false
     private var backoff: UInt64 = 1
     private var stopped = false
+    private var toldSkipped = false
 
     init(model: AppModel, server: Server) {
         self.model = model
@@ -48,6 +49,10 @@ final class Sync {
             model.error = APIError.unauthorized.message
         case APIError.network:
             model.status = .offline
+        case APIError.incompatible:
+            stop()
+            model.status = .offline
+            model.error = (error as? APIError)?.message
         case let e as APIError:
             model.error = e.message
         default:
@@ -100,6 +105,8 @@ final class Sync {
             model.refresh()
         case .gap:
             Task { await catchUp() }
+        case .skipped:
+            tellSkipped()
         default:
             break
         }
@@ -116,6 +123,11 @@ final class Sync {
             } catch APIError.unauthorized {
                 fail(APIError.unauthorized)
                 return
+            } catch let e as APIError {
+                if case .incompatible = e {
+                    fail(e)
+                    return
+                }
             } catch {}
             let delay = backoff
             backoff = min(backoff * 2, 30)
@@ -134,9 +146,17 @@ final class Sync {
                 more = try model.core.receivePage(ops: ops)
                 model.refresh()
             }
+            tellSkipped()
         } catch {
             fail(error)
         }
+    }
+
+    /// Says once that ops of a newer protocol minor were skipped.
+    private func tellSkipped() {
+        guard let model, !toldSkipped, model.core.skippedNewer() else { return }
+        toldSkipped = true
+        model.error = String(localized: "Some changes need a newer hol app.")
     }
 
     /// Sends unsent changes, in order, one batch at a time.

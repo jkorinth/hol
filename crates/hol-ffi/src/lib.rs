@@ -14,6 +14,9 @@
 //!    [`Core::receive_page`], then [`Core::resend_all`].
 //! 3. After each change, and until it returns `None`: `POST /api/v1/ops` with
 //!    [`Core::next_batch`], then pass the answer to [`Core::submitted`].
+//!
+//! Check every response's [`protocol_header`] with [`protocol_compat`] and
+//! stop syncing if it is incompatible.
 
 use std::collections::HashSet;
 use std::str::FromStr;
@@ -23,7 +26,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use hol_core::search::{fold, search};
 use hol_core::{
     CategoryId, CategoryOp, EntryId, EntryOp, Envelope, ImageId, ItemId, ItemOp, ListId, ListOp,
-    LoggedOp, Op, OpId, Replica, State, StoreId, StoreOp, Timestamp, Unit, list_view,
+    Op, OpId, Replica, State, StoreId, StoreOp, Timestamp, Unit, list_view,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -68,6 +71,36 @@ pub enum Received {
     Duplicate,
     /// Ops are missing: page through `GET /api/v1/ops?since=`.
     Gap,
+    /// An op of a newer protocol minor; skipped, see [`Core::skipped_newer`].
+    Skipped,
+}
+
+/// Whether the app can sync with a server.
+#[derive(Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Compat {
+    Compatible,
+    /// Another protocol major; `newer` if the server is ahead of the app.
+    Incompatible {
+        newer: bool,
+    },
+}
+
+/// The response header with the server's protocol version.
+#[uniffi::export]
+#[must_use]
+pub fn protocol_header() -> String {
+    hol_core::PROTOCOL_HEADER.into()
+}
+
+/// Compares the server's [`protocol_header`] value with this build.
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)] // UniFFI passes owned strings
+pub fn protocol_compat(header: Option<String>) -> Compat {
+    match hol_core::compat(header.as_deref()) {
+        hol_core::Compat::Compatible => Compat::Compatible,
+        hol_core::Compat::Incompatible { newer } => Compat::Incompatible { newer },
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, uniffi::Record)]
@@ -177,6 +210,8 @@ struct Inner {
     replica: Replica,
     /// Pending ops the server accepted but has not streamed back yet.
     sent: HashSet<OpId>,
+    /// Whether an op of a newer protocol minor was skipped.
+    skipped: bool,
 }
 
 /// The local replica of all lists.
@@ -289,22 +324,36 @@ impl Core {
 
     /// Feeds one op from the WebSocket.
     pub fn receive(&self, op: &str) -> Result<Received, CoreError> {
-        let op: LoggedOp = serde_json::from_str(op).map_err(protocol)?;
-        Ok(match self.lock().replica.receive(&op) {
+        let op = serde_json::from_str(op).map_err(protocol)?;
+        let mut inner = self.lock();
+        Ok(match inner.replica.receive_json(op).map_err(protocol)? {
             hol_core::Received::Applied => Received::Applied,
             hol_core::Received::Duplicate => Received::Duplicate,
             hol_core::Received::Gap { .. } => Received::Gap,
+            hol_core::Received::Skipped => {
+                inner.skipped = true;
+                Received::Skipped
+            }
         })
+    }
+
+    /// Whether ops of a newer protocol minor were skipped: an app update
+    /// would show more.
+    pub fn skipped_newer(&self) -> bool {
+        self.lock().skipped
     }
 
     /// Feeds a `GET /api/v1/ops` page. Returns whether more pages follow.
     pub fn receive_page(&self, ops: &str) -> Result<bool, CoreError> {
-        let ops: Vec<LoggedOp> = serde_json::from_str(ops).map_err(protocol)?;
+        let ops: Vec<serde_json::Value> = serde_json::from_str(ops).map_err(protocol)?;
+        let n = ops.len();
         let mut inner = self.lock();
-        for op in &ops {
-            inner.replica.receive(op);
+        for op in ops {
+            if inner.replica.receive_json(op).map_err(protocol)? == hol_core::Received::Skipped {
+                inner.skipped = true;
+            }
         }
-        Ok(ops.len() >= PAGE as usize)
+        Ok(n >= PAGE as usize)
     }
 
     /// The body of the next `POST /api/v1/ops`: pending changes not sent
@@ -312,7 +361,7 @@ impl Core {
     /// batch at a time, so changes reach the server in order.
     pub fn next_batch(&self) -> Option<String> {
         let mut inner = self.lock();
-        let Inner { replica, sent } = &mut *inner;
+        let Inner { replica, sent, .. } = &mut *inner;
         sent.retain(|id| replica.pending().any(|e| e.op_id == *id));
         let batch: Vec<&Envelope> = replica
             .pending()
@@ -755,7 +804,25 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hol_core::{ListOp, StoreOp};
+    use hol_core::{ListOp, LoggedOp, StoreOp};
+
+    #[test]
+    fn newer_ops_are_skipped_and_reported() {
+        let core = Core::new();
+        let page = serde_json::json!([{
+            "seq": 1, "at": 1, "v": hol_core::OP_VERSION, "op_id": OpId::new(),
+            "entity": "item", "type": "set_frobnicate", "id": ItemId::new(),
+        }]);
+        assert!(!core.receive_page(&page.to_string()).unwrap());
+        assert!(core.skipped_newer());
+        assert_eq!(core.seq(), 1);
+        let next = format!("{}.0", hol_core::OP_VERSION + 1);
+        assert_eq!(
+            protocol_compat(Some(next)),
+            Compat::Incompatible { newer: true }
+        );
+        assert_eq!(protocol_compat(None), Compat::Compatible);
+    }
 
     /// A server answering like the real one, for the ops of one client.
     struct Server {

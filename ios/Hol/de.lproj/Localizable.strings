@@ -79,3 +79,6 @@
 "Looking up %@…" = "Suche %@…";
 "The product database does not know this barcode. Name the item to remember it." = "Die Produktdatenbank kennt diesen Barcode nicht. Gib dem Artikel einen Namen, damit hol ihn sich merkt.";
 "Add to list" = "Zur Liste hinzufügen";
+"Please update the hol app." = "Bitte aktualisiere die hol-App.";
+"The server runs an older hol. Syncing is paused." = "Der Server hat eine ältere hol-Version. Die Synchronisierung ist pausiert.";
+"Some changes need a newer hol app." = "Manche Änderungen brauchen eine neuere hol-App.";

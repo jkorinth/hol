@@ -229,6 +229,11 @@ fn harden(mut res: Response, https: bool) -> Response {
     if https {
         h.insert(STRICT_TRANSPORT_SECURITY, HSTS);
     }
+    // On every response, errors included, so clients notice a server update
+    // on whatever request comes first.
+    if let Ok(v) = HeaderValue::from_str(&hol_core::protocol()) {
+        h.insert(hol_core::PROTOCOL_HEADER, v);
+    }
     res
 }
 

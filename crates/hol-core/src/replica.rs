@@ -12,6 +12,7 @@
 use crate::OpId;
 use crate::model::Timestamp;
 use crate::op::{Envelope, LoggedOp, Op};
+use crate::schema::SchemaError;
 use crate::state::{ApplyError, State};
 use crate::validate::ValidationError;
 
@@ -32,6 +33,18 @@ pub enum Received {
     Duplicate,
     /// Ops are missing before this one. Fetch `GET /ops?since=<seq>`.
     Gap { seq: i64 },
+    /// An op of a newer protocol minor; skipped. This build may be missing
+    /// newer features, but shows everything it knows correctly.
+    Skipped,
+}
+
+/// A server op before its envelope is decoded.
+#[derive(serde::Deserialize)]
+struct RawLogged {
+    seq: i64,
+    at: Timestamp,
+    #[serde(flatten)]
+    envelope: serde_json::Value,
 }
 
 #[derive(Clone, Debug)]
@@ -92,13 +105,39 @@ impl Replica {
         Ok(envelope)
     }
 
+    /// Feeds an op from the server as JSON, as clients receive it. Ops of a
+    /// newer protocol minor are skipped; ops of another major are an error.
+    pub fn receive_json(&mut self, json: serde_json::Value) -> Result<Received, SchemaError> {
+        let raw: RawLogged = serde_json::from_value(json)?;
+        match Envelope::decode(raw.envelope) {
+            Ok(envelope) => Ok(self.receive(&LoggedOp {
+                seq: raw.seq,
+                at: raw.at,
+                envelope,
+            })),
+            Err(SchemaError::UnknownOp(_)) => Ok(self.out_of_order(raw.seq).unwrap_or_else(|| {
+                self.seq = raw.seq;
+                Received::Skipped
+            })),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// `Duplicate` or `Gap` unless `seq` is the next op.
+    fn out_of_order(&self, seq: i64) -> Option<Received> {
+        if seq <= self.seq {
+            Some(Received::Duplicate)
+        } else if seq > self.seq + 1 {
+            Some(Received::Gap { seq: self.seq })
+        } else {
+            None
+        }
+    }
+
     /// Feeds an op from the server's stream.
     pub fn receive(&mut self, logged: &LoggedOp) -> Received {
-        if logged.seq <= self.seq {
-            return Received::Duplicate;
-        }
-        if logged.seq > self.seq + 1 {
-            return Received::Gap { seq: self.seq };
+        if let Some(r) = self.out_of_order(logged.seq) {
+            return r;
         }
         // The server applied it successfully, so this cannot fail on an
         // identical state. If it does, the replica is out of sync; keep the
@@ -160,6 +199,38 @@ mod tests {
                 name: name.into(),
             },
         )
+    }
+
+    #[test]
+    fn ops_of_a_newer_minor_are_skipped_in_order() {
+        let mut r = Replica::default();
+        let (id, create) = list("Weekly");
+        let json = |seq: i64, env: &Envelope| serde_json::to_value(logged(seq, env)).unwrap();
+        r.receive_json(json(1, &Envelope::new(create))).unwrap();
+        let unknown = serde_json::json!({
+            "seq": 2, "at": 2000, "v": crate::OP_VERSION, "op_id": OpId::new(),
+            "entity": "list", "type": "set_colour", "id": id, "colour": "red",
+        });
+        assert_eq!(r.receive_json(unknown.clone()).unwrap(), Received::Skipped);
+        assert_eq!(r.seq(), 2);
+        assert_eq!(r.receive_json(unknown).unwrap(), Received::Duplicate);
+        // The next known op follows without a gap.
+        let rename = Envelope::new(ListOp::Rename {
+            id,
+            name: "Mine".into(),
+        });
+        assert_eq!(r.receive_json(json(3, &rename)).unwrap(), Received::Applied);
+        assert_eq!(r.view().lists[&id].name, "Mine");
+
+        let next_major = serde_json::json!({
+            "seq": 4, "at": 4000, "v": crate::OP_VERSION + 1, "op_id": OpId::new(),
+            "entity": "list", "type": "delete", "id": id,
+        });
+        assert!(matches!(
+            r.receive_json(next_major),
+            Err(SchemaError::UnsupportedVersion(_))
+        ));
+        assert_eq!(r.seq(), 3);
     }
 
     #[test]

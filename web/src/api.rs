@@ -5,7 +5,7 @@
 //! because the UI is served from the same origin.
 
 use gloo_net::http::{Request, Response};
-use hol_core::{Envelope, ImageId, LoggedOp, OpId, State};
+use hol_core::{Compat, Envelope, ImageId, OpId, State};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +18,22 @@ pub enum ApiError {
     Network,
     /// The requested thing does not exist.
     NotFound,
+    /// The server speaks another protocol major; `newer` if it is ahead.
+    Incompatible { newer: bool },
+}
+
+impl ApiError {
+    /// The text for errors without a server message of their own.
+    pub fn text(&self) -> String {
+        let t = crate::i18n::texts();
+        match self {
+            Self::Server(m) => m.clone(),
+            Self::Network => t.offline.into(),
+            Self::Incompatible { newer: true } => t.update_reload.into(),
+            Self::Incompatible { newer: false } => t.server_outdated.into(),
+            Self::Unauthorized | Self::NotFound => "?".into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -51,6 +67,10 @@ struct ErrorBody {
 
 async fn check(res: Result<Response, gloo_net::Error>) -> Result<Response, ApiError> {
     let res = res.map_err(|_| ApiError::Network)?;
+    let server = res.headers().get(hol_core::PROTOCOL_HEADER);
+    if let Compat::Incompatible { newer } = hol_core::compat(server.as_deref()) {
+        return Err(ApiError::Incompatible { newer });
+    }
     match res.status() {
         200..=299 => Ok(res),
         401 => Err(ApiError::Unauthorized),
@@ -101,7 +121,8 @@ pub async fn state() -> Result<Snapshot, ApiError> {
     json(check(Request::get("/api/v1/state").send().await).await?).await
 }
 
-pub async fn ops_since(seq: i64) -> Result<Vec<LoggedOp>, ApiError> {
+/// Raw JSON, so the replica can skip ops of a newer protocol minor.
+pub async fn ops_since(seq: i64) -> Result<Vec<serde_json::Value>, ApiError> {
     let url = format!("/api/v1/ops?since={seq}");
     json(check(Request::get(&url).send().await).await?).await
 }

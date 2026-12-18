@@ -171,10 +171,14 @@ fn StatusLine() -> impl IntoView {
     let t = texts();
     let sync = use_sync();
     view! {
-        {move || match sync.status.get() {
-            Status::Online => None,
-            Status::Connecting => Some(view! { <p class="status">{t.connecting}</p> }),
-            Status::Offline => Some(view! { <p class="status offline">{t.offline}</p> }),
+        {move || match (sync.incompatible.get(), sync.status.get()) {
+            (Some(newer), _) => {
+                let msg = if newer { t.update_reload } else { t.server_outdated };
+                Some(view! { <p class="status error">{msg}</p> })
+            }
+            (None, Status::Online) => None,
+            (None, Status::Connecting) => Some(view! { <p class="status">{t.connecting}</p> }),
+            (None, Status::Offline) => Some(view! { <p class="status offline">{t.offline}</p> }),
         }}
         {move || {
             sync.error

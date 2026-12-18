@@ -354,6 +354,23 @@ async fn hsts_only_with_https() {
 }
 
 #[tokio::test]
+async fn every_response_names_the_protocol() {
+    let router = api::router(App::new(
+        Log::in_memory().await.unwrap(),
+        temp_images(),
+        true,
+    ));
+    for uri in ["/healthz", "/api/v1/me"] {
+        let res = router.clone().oneshot(get(uri)).await.unwrap();
+        assert_eq!(
+            res.headers()[hol_core::PROTOCOL_HEADER],
+            hol_core::protocol().as_str(),
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn serves_web_ui_with_security_headers() {
     let dir = std::env::temp_dir().join(format!("hol-web-{}", OpId::new()));
     std::fs::create_dir_all(&dir).unwrap();

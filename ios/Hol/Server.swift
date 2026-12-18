@@ -10,6 +10,8 @@ enum APIError: Error, Equatable {
     case notFound
     case network
     case server(String)
+    /// The server speaks another protocol major; `newer` if it is ahead.
+    case incompatible(newer: Bool)
 
     var message: String {
         switch self {
@@ -17,6 +19,9 @@ enum APIError: Error, Equatable {
         case .notFound: return String(localized: "Not found.")
         case .network: return String(localized: "The server is not reachable.")
         case let .server(m): return m
+        case .incompatible(newer: true): return String(localized: "Please update the hol app.")
+        case .incompatible(newer: false):
+            return String(localized: "The server runs an older hol. Syncing is paused.")
         }
     }
 }
@@ -75,7 +80,13 @@ struct Server {
         } catch {
             throw APIError.network
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let http = response as? HTTPURLResponse
+        if case let .incompatible(newer) = protocolCompat(
+            header: http?.value(forHTTPHeaderField: protocolHeader())
+        ) {
+            throw APIError.incompatible(newer: newer)
+        }
+        let status = http?.statusCode ?? 0
         switch status {
         case 200 ..< 300:
             return data

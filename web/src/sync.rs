@@ -11,7 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::time::Duration;
 
-use hol_core::{Envelope, LoggedOp, Op, OpId, Received, Replica, Timestamp};
+use hol_core::{Envelope, Op, OpId, Received, Replica, Timestamp};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
@@ -19,6 +19,7 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{MessageEvent, WebSocket};
 
 use crate::api::{self, ApiError, SubmitResult};
+use crate::i18n::texts;
 
 /// Page size of `GET /ops`, see the server.
 const PAGE: usize = 1000;
@@ -39,6 +40,9 @@ pub struct Sync {
     pub error: RwSignal<Option<String>>,
     /// Set when the server no longer accepts our session.
     pub logged_out: RwSignal<bool>,
+    /// Set when the server speaks another protocol major, to whether it is
+    /// ahead. Sync stops.
+    pub incompatible: RwSignal<Option<bool>>,
 }
 
 thread_local! {
@@ -49,6 +53,8 @@ thread_local! {
     /// Whether a flush is running. Only one batch is in flight at a time, so
     /// ops reach the server in the order they were made.
     static FLUSHING: Cell<bool> = const { Cell::new(false) };
+    /// Whether the user was told about skipped ops of a newer protocol minor.
+    static TOLD_SKIPPED: Cell<bool> = const { Cell::new(false) };
 }
 
 #[allow(clippy::cast_possible_truncation)]
@@ -81,6 +87,7 @@ impl Sync {
             status: RwSignal::new(Status::Connecting),
             error: RwSignal::new(None),
             logged_out: RwSignal::new(false),
+            incompatible: RwSignal::new(None),
         };
         spawn_local(async move {
             match api::state().await {
@@ -98,7 +105,35 @@ impl Sync {
             ApiError::Network => self.status.set(Status::Offline),
             ApiError::Server(msg) => self.error.set(Some(msg.clone())),
             ApiError::NotFound => self.error.set(Some("not found".into())),
+            ApiError::Incompatible { newer } => self.incompatible.set(Some(*newer)),
         }
+    }
+
+    /// Feeds server ops to the replica, stopping at the first one it cannot
+    /// decode. `Ok(true)` if ops are missing before them.
+    fn receive(self, ops: Vec<serde_json::Value>) -> Result<bool, ()> {
+        let (mut gap, mut skipped, mut failed) = (false, false, None);
+        self.replica.try_update(|r| {
+            for op in ops {
+                match r.receive_json(op) {
+                    Ok(Received::Gap { .. }) => gap = true,
+                    Ok(Received::Skipped) => skipped = true,
+                    Ok(_) => {}
+                    Err(e) => {
+                        failed = Some(e.to_string());
+                        break;
+                    }
+                }
+            }
+        });
+        if failed.is_some() {
+            self.error.set(failed);
+            return Err(());
+        }
+        if skipped && !TOLD_SKIPPED.replace(true) {
+            self.error.set(Some(texts().newer_changes.into()));
+        }
+        Ok(gap)
     }
 
     /// Applies a change locally and sends it to the server.
@@ -170,12 +205,7 @@ impl Sync {
             match api::ops_since(seq).await {
                 Ok(ops) => {
                     let n = ops.len();
-                    self.replica.update(|r| {
-                        for op in &ops {
-                            r.receive(op);
-                        }
-                    });
-                    if n < PAGE {
+                    if self.receive(ops).is_err() || n < PAGE {
                         break;
                     }
                 }
@@ -188,16 +218,16 @@ impl Sync {
     }
 
     fn on_message(self, text: &str) {
-        let Ok(op) = serde_json::from_str::<LoggedOp>(text) else {
+        let Ok(op) = serde_json::from_str(text) else {
             return;
         };
-        if let Some(Received::Gap { .. }) = self.replica.try_update(|r| r.receive(&op)) {
+        if self.receive(vec![op]) == Ok(true) {
             spawn_local(self.catch_up());
         }
     }
 
     fn connect(self) {
-        if self.logged_out.get_untracked() {
+        if self.logged_out.get_untracked() || self.incompatible.get_untracked().is_some() {
             return;
         }
         self.status.set(Status::Connecting);
@@ -226,10 +256,10 @@ impl Sync {
             SOCKET.with_borrow_mut(|s| *s = None);
             // A rejected handshake looks like a closed socket; check why.
             spawn_local(async move {
-                if let Err(ApiError::Unauthorized) = api::me().await {
-                    self.logged_out.set(true);
-                } else {
-                    self.reconnect_later();
+                match api::me().await {
+                    Err(ApiError::Unauthorized) => self.logged_out.set(true),
+                    Err(e @ ApiError::Incompatible { .. }) => self.fail(&e),
+                    _ => self.reconnect_later(),
                 }
             });
         });

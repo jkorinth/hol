@@ -296,14 +296,6 @@ fn ImageCredits() -> impl IntoView {
     }
 }
 
-fn error_text(e: api::ApiError) -> String {
-    match e {
-        api::ApiError::Server(m) => m,
-        api::ApiError::Network => texts().offline.into(),
-        api::ApiError::Unauthorized | api::ApiError::NotFound => "?".into(),
-    }
-}
-
 /// Signed-in devices and the password.
 #[component]
 fn Account() -> impl IntoView {
@@ -326,7 +318,7 @@ fn Account() -> impl IntoView {
     let revoke = move |id: String| {
         spawn_local(async move {
             if let Err(e) = api::revoke_device(&id).await {
-                message.set(Some(error_text(e)));
+                message.set(Some(e.text()));
             }
             reload();
         });
@@ -346,7 +338,7 @@ fn Account() -> impl IntoView {
                     message.set(Some(t.password_changed.into()));
                     reload();
                 }
-                Err(e) => message.set(Some(error_text(e))),
+                Err(e) => message.set(Some(e.text())),
             }
         });
     };
